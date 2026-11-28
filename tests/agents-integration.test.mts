@@ -1,6 +1,7 @@
 import { describe, it, expect } from "bun:test"
 import { loadAggregator, loadReviewerRun } from "../source/agents.mts"
 import type { AgentNames, AgentReader, Agent } from "../source/agents.mts"
+import { selectAgentNamesFromLabels } from "../source/labels.mts"
 
 function mockReader(agentsByDirectory: Map<string, Agent[]>): AgentReader {
 	return (directory) => Promise.resolve(agentsByDirectory.get(directory) ?? [])
@@ -234,6 +235,21 @@ describe("loadReviewerRun", () => {
 			await expect(loadResolvedAgents(readAgents, userDirectory, builtinDirectory, ["Security"])).rejects.toThrow(
 				'Duplicate agent prompt file names: "Security" and "security"'
 			)
+		})
+
+		it("reports two prompt files that differ only by case before a selector label that names no agent", async () => {
+			// The prompt directories are validated before the selector callback runs, so a pull request carrying both misconfigurations reports the two prompt files rather than the label.
+			// The selector is the production label selector, because the order this pins is only observable through the error the two checks compete to raise.
+			const userDirectory = "/user"
+			const builtinDirectory = "/builtins"
+			const readAgents = mockReader(new Map([
+				[userDirectory, [{ name: "Security", prompt: "Security prompt" }, { name: "security", prompt: "Lowercase prompt" }]],
+				[builtinDirectory, []],
+			]))
+			const reviewerRun = loadReviewerRun({ readAgents }, userDirectory, builtinDirectory, availableAgentNames => selectAgentNamesFromLabels(["Reviewer - Nope"], availableAgentNames))
+
+			await expect(reviewerRun).rejects.toThrow('Duplicate agent prompt file names: "Security" and "security"')
+			await expect(reviewerRun).rejects.not.toThrow("Invalid selector label")
 		})
 	})
 
