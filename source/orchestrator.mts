@@ -98,7 +98,7 @@ async function submitPrReview(dependencies: SubmitPrReviewDependencies, reviewer
 
 export async function runOnPullRequest(dependencies: RunOnPullRequestDependencies, configuration: PullRequestConfiguration, model: string, maxTokens: number, workspaceDirectory: string, profile: ProviderProfile): Promise<void> {
 	const metadata = await fetchPullRequestMetadata(dependencies, configuration.github)
-	const promptAgents = await getAgents(dependencies.readAgents, workspaceDirectory)
+	const promptAgents = await getAgents(dependencies, workspaceDirectory)
 	const reviewerRun = deriveReviewerRun(configuration.agents, promptAgents)
 	const aggregator = findAggregator(promptAgents)
 	await submitPrReview(dependencies, reviewerRun, aggregator, metadata.baseSha, configuration.github, model, maxTokens, profile)
@@ -119,7 +119,7 @@ export async function runOnLabelTrigger(dependencies: RunOnLabelTriggerDependenc
 	}
 
 	// The labels the pull request carried are the selection input even though they are now gone, so the selection is made from the metadata read before removal.
-	const promptAgents = await getAgents(dependencies.readAgents, workspaceDirectory)
+	const promptAgents = await getAgents(dependencies, workspaceDirectory)
 	const requestedNames = selectAgentNamesFromLabels(metadata.labelNames, selectableAgentNames(promptAgents))
 	const reviewerRun = deriveReviewerRun(requestedNames, promptAgents)
 	const aggregator = findAggregator(promptAgents)
@@ -133,7 +133,7 @@ export async function runOnLocalDiff(dependencies: RunOnLocalDiffDependencies, c
 	const diffText = await generateLocalDiff(dependencies, configuration.baseCommit, configuration.headCommit)
 
 	// Selection and the aggregator are resolved before the empty-diff return, so an invalid `AGENTS` value or a missing aggregator prompt fails a run with nothing to diff.
-	const promptAgents = await getAgents(dependencies.readAgents, workspaceDirectory)
+	const promptAgents = await getAgents(dependencies, workspaceDirectory)
 	const aggregator = findAggregator(promptAgents)
 	const agents = resolveAgents(configuration.agents, promptAgents)
 

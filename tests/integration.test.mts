@@ -459,9 +459,10 @@ describe("integration", () => {
 		// source/paths.mts reads GITHUB_WORKSPACE and the step runs in the job's workspace, so either override would point the prompt read away from the checkout.
 		expect(agentLines.filter(line => /^\s+working-directory:/.test(line))).toEqual([])
 		expect(agentLines.filter(line => /^\s+GITHUB_WORKSPACE:/.test(line))).toEqual([])
-		// The run line and the two source lines below are the code path that resolves the agent prompts from the checkout workspace instead of from pull request content.
+		// The run line and the source lines below are the code path that resolves the agent prompts from the checkout workspace instead of from pull request content.
 		expect(agentLines.map(line => line.trim())).toContain("run: bun /ci-agent/source/index.mts")
-		expect(dropTypeScriptCommentLines(readProjectFile("source", "agents.mts"))).toContain("${workspaceDirectory}/.ci-agents")
+		expect(dropTypeScriptCommentLines(readProjectFile("source", "agents.mts"))).toContain("${workspaceDirectory}/${USER_AGENTS_DIRECTORY_NAME}")
+		expect(dropTypeScriptCommentLines(readProjectFile("source", "paths.mts"))).toContain(`export const USER_AGENTS_DIRECTORY_NAME = ".ci-agents" as const`)
 		expect(dropTypeScriptCommentLines(readProjectFile("source", "paths.mts"))).toContain("environment.GITHUB_WORKSPACE")
 	})
 

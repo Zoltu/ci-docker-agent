@@ -3,7 +3,7 @@ import type { ReviewerCoverage } from "./reviewer-coverage.mts"
 import { readdir } from "node:fs/promises"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
-import { BUILTIN_AGENTS_DIRECTORY } from "./paths.mts"
+import { BUILTIN_AGENTS_DIRECTORY, USER_AGENTS_DIRECTORY_NAME } from "./paths.mts"
 import { sanitizeForSingleLine } from "./typescript-helpers.mts"
 
 export type AgentNames = readonly string[] | "run all agents"
@@ -51,11 +51,11 @@ export function createReadAgentsFromDisk(): AgentReader {
 	}
 }
 
-export async function getAgents(readAgents: AgentReader, workspaceDirectory: string): Promise<PromptAgents> {
-	const userAgentsDirectory = `${workspaceDirectory}/.ci-agents`
+export async function getAgents(dependencies: { readAgents: AgentReader }, workspaceDirectory: string): Promise<PromptAgents> {
+	const userAgentsDirectory = `${workspaceDirectory}/${USER_AGENTS_DIRECTORY_NAME}`
 	// Each prompt directory is read once per call, so a selection and a coverage claim derived from that call cannot describe different directory states.
-	const userAgents = await readAgents(userAgentsDirectory)
-	const builtinAgents = await readAgents(BUILTIN_AGENTS_DIRECTORY)
+	const userAgents = await dependencies.readAgents(userAgentsDirectory)
+	const builtinAgents = await dependencies.readAgents(BUILTIN_AGENTS_DIRECTORY)
 	return { userAgents, builtinAgents }
 }
 

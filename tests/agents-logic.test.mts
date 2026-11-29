@@ -587,7 +587,7 @@ describe("getAgents", () => {
 			[BUILTIN_AGENTS_DIRECTORY, [{ name: "Default", prompt: "Default prompt" }]],
 		]))
 
-		const promptAgents = await getAgents(readAgents, workspaceDirectory)
+		const promptAgents = await getAgents({ readAgents }, workspaceDirectory)
 
 		expect(promptAgents).toEqual({
 			userAgents: [{ name: "Security", prompt: "Security prompt" }],
@@ -602,7 +602,7 @@ describe("getAgents", () => {
 			[BUILTIN_AGENTS_DIRECTORY, []],
 		]), readDirectories)
 
-		await getAgents(readAgents, workspaceDirectory)
+		await getAgents({ readAgents }, workspaceDirectory)
 
 		expect(readDirectories).toEqual([`${workspaceDirectory}/.ci-agents`, BUILTIN_AGENTS_DIRECTORY])
 	})
