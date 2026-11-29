@@ -1,6 +1,6 @@
 import type { Fetch, Random, Sleep } from "./agent-loop.mts"
-import type { Agent, AgentReader, ReviewerRun } from "./agents.mts"
-import { loadAggregator, loadReviewerRun, loadSelectedAgents } from "./agents.mts"
+import type { Agent, GetAgents, ReviewerRun } from "./agents.mts"
+import { deriveReviewerCoverage, findAggregator, resolveAgents, selectableAgentNames, selectAllReviewerNames } from "./agents.mts"
 import { analyze } from "./ai.mts"
 import { getBaseCommitContext } from "./base-commit.mts"
 import type { LabelTriggerConfiguration, LocalDiffConfiguration, PullRequestConfiguration } from "./configuration.mts"
@@ -20,7 +20,7 @@ import type { AggregatorSubmitResult } from "./ai.mts"
 
 type OrchestratorDependencies = {
 	spawnGit: SpawnGit
-	readAgents: AgentReader
+	getAgents: GetAgents
 	githubFetch: GitHubFetch
 	fetch: Fetch
 	logger: Logger
@@ -29,14 +29,13 @@ type OrchestratorDependencies = {
 	random: Random
 }
 
-async function runAnalysis(dependencies: OrchestratorDependencies, agents: readonly Agent[], userAgentsDirectory: string, builtinAgentsDirectory: string, diffText: string, baseCommit: string, model: string, maxTokens: number, profile: ProviderProfile, submit?: (result: AiReviewResult) => Promise<AggregatorSubmitResult>): Promise<AiReviewResult> {
-	const aggregator = await loadAggregator(dependencies, userAgentsDirectory, builtinAgentsDirectory)
+async function runAnalysis(dependencies: OrchestratorDependencies, agents: readonly Agent[], aggregator: Agent, diffText: string, baseCommit: string, model: string, maxTokens: number, profile: ProviderProfile, submit?: (result: AiReviewResult) => Promise<AggregatorSubmitResult>): Promise<AiReviewResult> {
 	await ensureCommitAvailable(dependencies, baseCommit)
 	const baseCommitContext = await getBaseCommitContext(dependencies, baseCommit)
 	return analyze(dependencies, baseCommitContext, diffText, agents, aggregator, baseCommit, model, maxTokens, profile, submit)
 }
 
-async function submitPrReview(dependencies: OrchestratorDependencies, reviewerRun: ReviewerRun, baseSha: string, userAgentsDirectory: string, builtinAgentsDirectory: string, githubConfiguration: GitHubConfiguration, model: string, maxTokens: number, profile: ProviderProfile): Promise<void> {
+async function submitPrReview(dependencies: OrchestratorDependencies, reviewerRun: ReviewerRun, aggregator: Agent, baseSha: string, githubConfiguration: GitHubConfiguration, model: string, maxTokens: number, profile: ProviderProfile): Promise<void> {
 	const diffText = await fetchPullRequestDiff(dependencies, githubConfiguration)
 
 	if (diffText.trim() === "") {
@@ -54,17 +53,20 @@ async function submitPrReview(dependencies: OrchestratorDependencies, reviewerRu
 		// main prints the fatal message, so a multi-line body would forge extra log lines; the retry feedback above is read by the aggregator as data and keeps the body byte-exact.
 		return { kind: "fatal", message: `Failed to submit review: ${outcome.status} ${sanitizeForSingleLine(outcome.body)}` }
 	}
-	await runAnalysis(dependencies, reviewerRun.agents, userAgentsDirectory, builtinAgentsDirectory, diffText, baseSha, model, maxTokens, profile, submit)
+	await runAnalysis(dependencies, reviewerRun.agents, aggregator, diffText, baseSha, model, maxTokens, profile, submit)
 	dependencies.logger.log("PR review submitted successfully")
 }
 
-export async function runOnPullRequest(dependencies: OrchestratorDependencies, configuration: PullRequestConfiguration, userAgentsDirectory: string, builtinAgentsDirectory: string, model: string, maxTokens: number, profile: ProviderProfile): Promise<void> {
+export async function runOnPullRequest(dependencies: OrchestratorDependencies, configuration: PullRequestConfiguration, model: string, maxTokens: number, profile: ProviderProfile): Promise<void> {
 	const metadata = await fetchPullRequestMetadata(dependencies, configuration.github)
-	const reviewerRun = await loadReviewerRun(dependencies, userAgentsDirectory, builtinAgentsDirectory, () => configuration.agents)
-	await submitPrReview(dependencies, reviewerRun, metadata.baseSha, userAgentsDirectory, builtinAgentsDirectory, configuration.github, model, maxTokens, profile)
+	const promptAgents = await dependencies.getAgents()
+	const agents = resolveAgents(configuration.agents, promptAgents)
+	const reviewerRun: ReviewerRun = { agents, coverage: deriveReviewerCoverage(agents, selectAllReviewerNames(promptAgents.userAgents)) }
+	const aggregator = findAggregator(promptAgents)
+	await submitPrReview(dependencies, reviewerRun, aggregator, metadata.baseSha, configuration.github, model, maxTokens, profile)
 }
 
-export async function runOnLabelTrigger(dependencies: OrchestratorDependencies, configuration: LabelTriggerConfiguration, userAgentsDirectory: string, builtinAgentsDirectory: string, model: string, maxTokens: number, profile: ProviderProfile): Promise<void> {
+export async function runOnLabelTrigger(dependencies: OrchestratorDependencies, configuration: LabelTriggerConfiguration, model: string, maxTokens: number, profile: ProviderProfile): Promise<void> {
 	const metadata = await fetchPullRequestMetadata(dependencies, configuration.github)
 
 	// The guard has no listed spelling to name because none matched, so the message echoes the configured `TRIGGER_LABEL`, a value configuration already accepted as matching `Review Start` ignoring case.
@@ -79,20 +81,27 @@ export async function runOnLabelTrigger(dependencies: OrchestratorDependencies, 
 	}
 
 	// The labels the pull request carried are the selection input even though they are now gone, so the selection is made from the metadata read before removal.
-	const reviewerRun = await loadReviewerRun(dependencies, userAgentsDirectory, builtinAgentsDirectory, availableAgentNames => selectAgentNamesFromLabels(metadata.labelNames, availableAgentNames))
-	await submitPrReview(dependencies, reviewerRun, metadata.baseSha, userAgentsDirectory, builtinAgentsDirectory, configuration.github, model, maxTokens, profile)
+	const promptAgents = await dependencies.getAgents()
+	const requestedNames = selectAgentNamesFromLabels(metadata.labelNames, selectableAgentNames(promptAgents))
+	const agents = resolveAgents(requestedNames, promptAgents)
+	const reviewerRun: ReviewerRun = { agents, coverage: deriveReviewerCoverage(agents, selectAllReviewerNames(promptAgents.userAgents)) }
+	const aggregator = findAggregator(promptAgents)
+	await submitPrReview(dependencies, reviewerRun, aggregator, metadata.baseSha, configuration.github, model, maxTokens, profile)
 }
 
 // workspaceDirectory is advisory and only appears in diagnostics.
 // The working directory is captured where the git spawner is created, so a misaligned argument here surfaces as a misleading message instead of a read from the wrong directory.
-export async function runOnLocalDiff(dependencies: OrchestratorDependencies, configuration: LocalDiffConfiguration, userAgentsDirectory: string, builtinAgentsDirectory: string, model: string, maxTokens: number, workspaceDirectory: string, profile: ProviderProfile): Promise<string> {
+export async function runOnLocalDiff(dependencies: OrchestratorDependencies, configuration: LocalDiffConfiguration, model: string, maxTokens: number, workspaceDirectory: string, profile: ProviderProfile): Promise<string> {
 	await validateGitEnvironment(dependencies, configuration.baseCommit, configuration.headCommit, workspaceDirectory)
 
 	const diffText = await generateLocalDiff(dependencies, configuration.baseCommit, configuration.headCommit)
 
+	const promptAgents = await dependencies.getAgents()
+	const aggregator = findAggregator(promptAgents)
+
 	if (diffText.trim() === "") return "No files changed, nothing to review"
 
-	const agents = await loadSelectedAgents(dependencies, userAgentsDirectory, builtinAgentsDirectory, () => configuration.agents)
-	const aiResult = await runAnalysis(dependencies, agents, userAgentsDirectory, builtinAgentsDirectory, diffText, configuration.baseCommit, model, maxTokens, profile)
+	const agents = resolveAgents(configuration.agents, promptAgents)
+	const aiResult = await runAnalysis(dependencies, agents, aggregator, diffText, configuration.baseCommit, model, maxTokens, profile)
 	return formatReviewForConsole(aiResult)
 }

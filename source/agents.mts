@@ -3,6 +3,7 @@ import type { ReviewerCoverage } from "./reviewer-coverage.mts"
 import { readdir } from "node:fs/promises"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
+import { BUILTIN_AGENTS_DIRECTORY } from "./paths.mts"
 import { sanitizeForSingleLine } from "./typescript-helpers.mts"
 
 export type AgentNames = readonly string[] | "run all agents"
@@ -14,7 +15,13 @@ export interface Agent {
 
 export type AgentReader = (directory: string) => Promise<Agent[]>
 
-// A run's agents together with the coverage claim about those agents; `loadReviewerRun` is what pairs them, because both fields are plain data and the types cannot stop a caller from assembling another pair.
+export interface PromptAgents {
+	readonly userAgents: readonly Agent[]
+	readonly builtinAgents: readonly Agent[]
+}
+
+export type GetAgents = () => Promise<PromptAgents>
+
 export interface ReviewerRun {
 	readonly agents: readonly Agent[]
 	readonly coverage: ReviewerCoverage
@@ -46,11 +53,22 @@ export function createReadAgentsFromDisk(): AgentReader {
 	}
 }
 
+export function createGetAgents(readAgents: AgentReader, workspaceDirectory: string): GetAgents {
+	const userAgentsDirectory = `${workspaceDirectory}/.ci-agents`
+	const builtinAgentsDirectory = BUILTIN_AGENTS_DIRECTORY
+	return async function getAgents(): Promise<PromptAgents> {
+		// Each prompt directory is read once per call, so a selection and a coverage claim derived from that call cannot describe different directory states.
+		const userAgents = await readAgents(userAgentsDirectory)
+		const builtinAgents = await readAgents(builtinAgentsDirectory)
+		return { userAgents, builtinAgents }
+	}
+}
+
 export function isAggregatorName(name: string): boolean {
 	return name.toLowerCase() === AGGREGATOR_AGENT_NAME_KEY
 }
 
-function buildAgentMap(agents: Agent[]): Map<string, Agent> {
+function buildAgentMap(agents: readonly Agent[]): Map<string, Agent> {
 	return new Map(agents.map(a => [a.name.toLowerCase(), a]))
 }
 
@@ -58,8 +76,15 @@ function filterOutAggregator(agents: readonly Agent[]): Agent[] {
 	return agents.filter(a => !isAggregatorName(a.name))
 }
 
-function findAggregator(agents: Agent[]): Agent | null {
-	return agents.find(a => isAggregatorName(a.name)) ?? null
+// A user prompt can shadow a built-in name, so the user directory's aggregator wins over the built-in one.
+export function findAggregator(promptAgents: PromptAgents): Agent {
+	const userAggregator = promptAgents.userAgents.find(agent => isAggregatorName(agent.name))
+	if (userAggregator) return userAggregator
+
+	const builtinAggregator = promptAgents.builtinAgents.find(agent => isAggregatorName(agent.name))
+	if (builtinAggregator) return builtinAggregator
+
+	throw new Error("No aggregator agent found in .ci-agents/ or the built-in agents directory")
 }
 
 // A prompt file name is matched case-insensitively, so two files whose names differ only by case are one reviewer and only one of them would ever run.
@@ -75,14 +100,14 @@ function assertDistinctAgentNames(agents: readonly Agent[]): void {
 }
 
 // The aggregator prompt file sits in an agent directory too, so without this the available-agent list would advertise a selector that always fails.
-// A user prompt can shadow a builtin name, so each name appears once, in the order the directories are passed; a collision inside one directory is a duplicate prompt instead, which the next selector label would otherwise resolve against only one of.
-function selectableAgentNames(userAgents: readonly Agent[], builtinAgents: readonly Agent[]): readonly string[] {
-	assertDistinctAgentNames(userAgents)
-	assertDistinctAgentNames(builtinAgents)
+// A user prompt can shadow a builtin name, so each name appears once, in the order the directories are read; a collision inside one directory is a duplicate prompt instead, which the next selector label would otherwise resolve against only one of.
+export function selectableAgentNames(promptAgents: PromptAgents): readonly string[] {
+	assertDistinctAgentNames(promptAgents.userAgents)
+	assertDistinctAgentNames(promptAgents.builtinAgents)
 
 	const names: string[] = []
 	const seenNames = new Set<string>()
-	for (const agent of [...userAgents, ...builtinAgents]) {
+	for (const agent of [...promptAgents.userAgents, ...promptAgents.builtinAgents]) {
 		if (isAggregatorName(agent.name)) continue
 		const key = agent.name.toLowerCase()
 		if (seenNames.has(key)) continue
@@ -94,7 +119,7 @@ function selectableAgentNames(userAgents: readonly Agent[], builtinAgents: reado
 
 // The reviewers a run with no selector resolves: every user prompt in the order the directory listed them, or the built-in Default when the repository ships none, with the aggregator excluded because it always runs last.
 // The coverage claim compares a run against this same list, so a duplicate prompt name fails here rather than being counted as one reviewer and reported as a full review.
-function selectAllReviewerNames(userAgents: readonly Agent[]): readonly string[] {
+export function selectAllReviewerNames(userAgents: readonly Agent[]): readonly string[] {
 	assertDistinctAgentNames(userAgents)
 
 	const reviewerNames = filterOutAggregator(userAgents).map(agent => agent.name)
@@ -107,7 +132,7 @@ function selectAllReviewerNames(userAgents: readonly Agent[]): readonly string[]
 // Names are compared in lowercase because agent selection matches a requested name against the prompt file name case-insensitively, so `security` and `Security` are the same reviewer and comparing them as different would report a full review as narrowed.
 // A partial claim states the union of both sets, because its total answers how many reviewers the pull request could run: a swap of a reference reviewer for an outsider leaves that total above the number that ran, where the bare reference size could equal it and read as complete coverage.
 // The union outgrows the number that ran exactly when a reference reviewer is missing, so the same comparison decides the full and the partial case.
-function deriveReviewerCoverage(agents: readonly Agent[], referenceReviewerNames: readonly string[]): ReviewerCoverage {
+export function deriveReviewerCoverage(agents: readonly Agent[], referenceReviewerNames: readonly string[]): ReviewerCoverage {
 	const ranReviewerNameKeys = new Set(agents.map(agent => agent.name.toLowerCase()))
 	const referenceReviewerNameKeys = new Set(referenceReviewerNames.map(name => name.toLowerCase()))
 	const possibleReviewerCount = new Set([...ranReviewerNameKeys, ...referenceReviewerNameKeys]).size
@@ -120,16 +145,14 @@ export function formatAggregatorSelectionError(selection: string, removalInstruc
 	return `"${sanitizeForSingleLine(selection)}" is a configuration error: the ${AGGREGATOR_AGENT_NAME} always runs last automatically and must not be selected. ${removalInstruction}`
 }
 
-function resolveAgents(requestedNames: AgentNames, userAgents: Agent[], builtinAgents: Agent[]): Agent[] {
-	assertDistinctAgentNames(userAgents)
-	assertDistinctAgentNames(builtinAgents)
+export function resolveAgents(requestedNames: AgentNames, promptAgents: PromptAgents): Agent[] {
+	assertDistinctAgentNames(promptAgents.userAgents)
+	assertDistinctAgentNames(promptAgents.builtinAgents)
 
-	const filteredUserAgents = filterOutAggregator(userAgents)
-	const filteredBuiltinAgents = filterOutAggregator(builtinAgents)
-	const userAgentMap = buildAgentMap(filteredUserAgents)
-	const builtinAgentMap = buildAgentMap(filteredBuiltinAgents)
+	const userAgentMap = buildAgentMap(filterOutAggregator(promptAgents.userAgents))
+	const builtinAgentMap = buildAgentMap(filterOutAggregator(promptAgents.builtinAgents))
 
-	const resolvedNames = requestedNames === "run all agents" ? selectAllReviewerNames(userAgents) : requestedNames
+	const resolvedNames = requestedNames === "run all agents" ? selectAllReviewerNames(promptAgents.userAgents) : requestedNames
 
 	const seenNames = new Set<string>()
 	const agents: Agent[] = []
@@ -162,38 +185,6 @@ function resolveAgents(requestedNames: AgentNames, userAgents: Agent[], builtinA
 	if (unresolvedNames.length !== 0) throw new Error(`Unresolved agents: ${unresolvedNames.map(name => sanitizeForSingleLine(name)).join(", ")}. Each name must match a markdown file in .ci-agents/ or the built-in agents directory; AGENTS names are matched case-insensitively, without the .md extension.`)
 
 	return agents
-}
-
-// Each prompt directory is read once here, so a selection and a coverage claim derived from that read cannot describe different directory states.
-async function resolveAgentsFromPromptDirectories(dependencies: { readAgents: AgentReader }, userAgentsDirectory: string, builtinAgentsDirectory: string, selectAgentNames: (availableAgentNames: readonly string[]) => AgentNames): Promise<{ agents: Agent[]; userAgents: readonly Agent[] }> {
-	const userAgents = await dependencies.readAgents(userAgentsDirectory)
-	const builtinAgents = await dependencies.readAgents(builtinAgentsDirectory)
-
-	const agents = resolveAgents(selectAgentNames(selectableAgentNames(userAgents, builtinAgents)), userAgents, builtinAgents)
-	return { agents, userAgents }
-}
-
-export async function loadReviewerRun(dependencies: { readAgents: AgentReader }, userAgentsDirectory: string, builtinAgentsDirectory: string, selectAgentNames: (availableAgentNames: readonly string[]) => AgentNames): Promise<ReviewerRun> {
-	const { agents, userAgents } = await resolveAgentsFromPromptDirectories(dependencies, userAgentsDirectory, builtinAgentsDirectory, selectAgentNames)
-	return { agents, coverage: deriveReviewerCoverage(agents, selectAllReviewerNames(userAgents)) }
-}
-
-// Local-diff mode prints the review and carries no coverage claim, so the selection is the whole result.
-export async function loadSelectedAgents(dependencies: { readAgents: AgentReader }, userAgentsDirectory: string, builtinAgentsDirectory: string, selectAgentNames: (availableAgentNames: readonly string[]) => AgentNames): Promise<readonly Agent[]> {
-	const { agents } = await resolveAgentsFromPromptDirectories(dependencies, userAgentsDirectory, builtinAgentsDirectory, selectAgentNames)
-	return agents
-}
-
-export async function loadAggregator(dependencies: { readAgents: AgentReader }, userAgentsDirectory: string, builtinAgentsDirectory: string): Promise<Agent> {
-	const userAgents = await dependencies.readAgents(userAgentsDirectory)
-	const userAggregator = findAggregator(userAgents)
-	if (userAggregator) return userAggregator
-
-	const builtinAgents = await dependencies.readAgents(builtinAgentsDirectory)
-	const builtinAggregator = findAggregator(builtinAgents)
-	if (builtinAggregator) return builtinAggregator
-
-	throw new Error(`No aggregator agent found in ${userAgentsDirectory} or ${builtinAgentsDirectory}`)
 }
 
 export type PromptMessage =

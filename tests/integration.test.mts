@@ -182,6 +182,15 @@ function readWorkflowStepBlock(stepName: string): string {
 	return step.lines.join("\n")
 }
 
+function readWorkflowStepValue(stepName: string, key: string): string {
+	const keyPrefix = `${key}:`
+	const valueLines = dropWorkflowCommentLines(readWorkflowStepBlock(stepName)).split("\n").filter(line => line.trimStart().startsWith(keyPrefix))
+	if (valueLines.length !== 1) throw new Error(`ci-agent.yml ${stepName} step has ${valueLines.length} ${key}: lines, so this test cannot tell which value the step uses`)
+	const valueLine = valueLines[0]
+	if (valueLine === undefined) throw new Error(`ci-agent.yml ${stepName} step has no ${key}: line, so the assertions bound to it would examine nothing`)
+	return unquoteScalarValue(valueLine.trimStart().slice(keyPrefix.length))
+}
+
 interface RunStepBody {
 	readonly start: number
 	readonly end: number
@@ -444,8 +453,13 @@ describe("integration", () => {
 		expect(agentLines.filter(line => /^\s+GITHUB_WORKSPACE:/.test(line))).toEqual([])
 		// The run line and the two source lines below are the code path that resolves the agent prompts from the checkout workspace instead of from pull request content.
 		expect(agentLines.map(line => line.trim())).toContain("run: bun /ci-agent/source/index.mts")
-		expect(dropTypeScriptCommentLines(readProjectFile("source", "index.mts"))).toContain("${workspaceDirectory}/.ci-agents")
+		expect(dropTypeScriptCommentLines(readProjectFile("source", "agents.mts"))).toContain("${workspaceDirectory}/.ci-agents")
 		expect(dropTypeScriptCommentLines(readProjectFile("source", "paths.mts"))).toContain("environment.GITHUB_WORKSPACE")
+	})
+
+	it("uploads the debug traces from the directory source/paths.mts names", () => {
+		// The workflow cannot import the constant and the Dockerfile's VOLUME is checked against it above, so this is the other reference that would otherwise drift.
+		expect(readWorkflowStepValue("Upload debug traces", "path")).toBe(DEBUG_DIRECTORY)
 	})
 
 	it("binds the workflow trigger label environment line to the label that started the run", () => {
