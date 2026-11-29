@@ -133,13 +133,13 @@ export async function runOnLocalDiff(dependencies: RunOnLocalDiffDependencies, c
 
 	const diffText = await generateLocalDiff(dependencies, configuration.baseCommit, configuration.headCommit)
 
-	// The aggregator is resolved before the empty-diff return, so a missing aggregator prompt fails a run with nothing to diff.
+	// Selection and the aggregator are resolved before the empty-diff return, so an invalid `AGENTS` value or a missing aggregator prompt fails a run with nothing to diff.
 	const promptAgents = await dependencies.getAgents()
 	const aggregator = findAggregator(promptAgents)
+	const agents = resolveAgents(configuration.agents, promptAgents)
 
 	if (diffText.trim() === "") return "No files changed, nothing to review"
 
-	const agents = resolveAgents(configuration.agents, promptAgents)
 	const aiResult = await runAnalysis(dependencies, agents, aggregator, diffText, configuration.baseCommit, model, maxTokens, profile)
 	return formatReviewForConsole(aiResult)
 }

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "bun:test"
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
+import { createReadAgentsFromDisk, findAggregator, selectableAgentNames } from "../source/agents.mts"
 import { REVIEW_START_LABEL, REVIEWER_LABEL_PREFIX } from "../source/labels.mts"
 import { BUILTIN_AGENTS_DIRECTORY, DEBUG_DIRECTORY, getWorkspaceDirectory } from "../source/paths.mts"
 
@@ -374,6 +375,13 @@ describe("integration", () => {
 		expect(existsSync(join(PROJECT_ROOT, "agents", "Aggregator.md"))).toBe(true)
 	})
 
+	it("finds the shipped aggregator prompt through the lookup a run uses", async () => {
+		const builtinAgents = await createReadAgentsFromDisk()(join(PROJECT_ROOT, "agents"))
+		const aggregator = findAggregator({ userAgents: [], builtinAgents })
+		expect(aggregator.name).toBe("Aggregator")
+		expect(selectableAgentNames({ userAgents: [], builtinAgents })).toEqual(["Default"])
+	})
+
 	it("Dockerfile paths match the constants in source/paths.mts", () => {
 		const dockerfile = readProjectFile("Dockerfile")
 		expect(dockerfile).toContain(`COPY --from=builder /ci-agent/agents/ ${BUILTIN_AGENTS_DIRECTORY}`)
@@ -471,6 +479,19 @@ describe("integration", () => {
 		const readme = readProjectFile("README.md")
 		// The prefix is what makes a label a selector, so a README that documented an older prefix would leave every selector label silently inert.
 		expect(readme).toContain(REVIEWER_LABEL_PREFIX)
+	})
+
+	it("binds the README agent override prose to the shipped prompt names", async () => {
+		const readme = readProjectFile("README.md")
+		const builtinAgents = await createReadAgentsFromDisk()(join(PROJECT_ROOT, "agents"))
+		// Both names come from the shipped prompts, so renaming a prompt fails here unless the prose naming it is renamed too.
+		const aggregatorName = findAggregator({ userAgents: [], builtinAgents }).name
+		const reviewerName = selectableAgentNames({ userAgents: [], builtinAgents })[0]
+		if (reviewerName === undefined) throw new Error("The shipped prompts offer no reviewer, so the README fallback sentence below binds no name")
+		// A README naming a different override file would send a user's aggregator prompt to a path no run reads.
+		expect(readme).toContain(`To override the \`${aggregatorName}\`, add \`.ci-agents/${aggregatorName}.md\``)
+		// A README naming a different fallback would promise a reviewer that a repository without prompts does not ship.
+		expect(readme).toContain(`Without \`.ci-agents/\`, the built-in \`${reviewerName}\` is the only reviewer.`)
 	})
 
 	it("binds the workflow job gate to the review start label constant", () => {

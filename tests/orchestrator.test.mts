@@ -1448,4 +1448,23 @@ describe("runOnLocalDiff", () => {
 			IDENTITY_PROFILE,
 		)).rejects.toThrow("No aggregator agent found in .ci-agents/ or the built-in agents directory")
 	})
+
+	it("fails on an unresolved AGENTS name before reporting an empty diff", async () => {
+		await expect(runOnLocalDiff(
+			{
+				spawnGit: makeSpawnGitOk(),
+				getAgents: makeGetAgents([{ name: "Aggregator", prompt: "Aggregate." }]),
+				fetch: makeFetch(""),
+				logger: silentLogger,
+				debugWriter: noopDebugWriter,
+				sleep: instantSleep,
+				random: fixedRandom,
+			},
+			makeLocalDiffConfiguration({ agents: ["Missing"] }),
+			"test-model",
+			100_000,
+			workspaceDirectory,
+			IDENTITY_PROFILE,
+		)).rejects.toThrow("Unresolved agents: Missing. Each name must match a markdown file in .ci-agents/ or the built-in agents directory; AGENTS names are matched case-insensitively, without the .md extension.")
+	})
 })
