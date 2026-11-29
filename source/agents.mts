@@ -79,7 +79,7 @@ export function findAggregator(promptAgents: PromptAgents): Agent {
 	const builtinAggregator = promptAgents.builtinAgents.find(agent => isAggregatorName(agent.name))
 	if (builtinAggregator) return builtinAggregator
 
-	throw new Error("No aggregator agent found in .ci-agents/ or the built-in agents directory")
+	throw new Error(`No aggregator agent found in ${USER_AGENTS_DIRECTORY_NAME}/ or the built-in agents directory`)
 }
 
 // A prompt file name is matched case-insensitively, so two files whose names differ only by case are one reviewer and only one of them would ever run.
@@ -177,7 +177,7 @@ export function resolveAgents(requestedNames: AgentNames, promptAgents: PromptAg
 	const aggregatorSelection = unresolvedNames.find(isAggregatorName)
 	if (aggregatorSelection !== undefined) throw new Error(formatAggregatorSelectionError(aggregatorSelection, "Remove it from AGENTS."))
 
-	if (unresolvedNames.length !== 0) throw new Error(`Unresolved agents: ${unresolvedNames.map(name => sanitizeForSingleLine(name)).join(", ")}. Each name must match a markdown file in .ci-agents/ or the built-in agents directory; AGENTS names are matched case-insensitively, without the .md extension.`)
+	if (unresolvedNames.length !== 0) throw new Error(`Unresolved agents: ${unresolvedNames.map(name => sanitizeForSingleLine(name)).join(", ")}. Each name must match a markdown file in ${USER_AGENTS_DIRECTORY_NAME}/ or the built-in agents directory; AGENTS names are matched case-insensitively, without the .md extension.`)
 
 	return agents
 }
