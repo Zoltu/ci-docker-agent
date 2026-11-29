@@ -1,7 +1,7 @@
 import type { Fetch, Random, Sleep } from "./agent-loop.mts"
 import type { Agent, GetAgents, ReviewerRun } from "./agents.mts"
 import { deriveReviewerRun, findAggregator, resolveAgents, selectableAgentNames } from "./agents.mts"
-import { analyze } from "./ai.mts"
+import { analyze, type AggregatorSubmitResult } from "./ai.mts"
 import { getBaseCommitContext } from "./base-commit.mts"
 import type { LabelTriggerConfiguration, LocalDiffConfiguration, PullRequestConfiguration } from "./configuration.mts"
 import type { DebugWriter } from "./debug.mts"
@@ -16,9 +16,8 @@ import type { ProviderProfile } from "./provider-profiles.mts"
 import type { AiReviewResult } from "./review.mts"
 import { buildReviewPayload, formatReviewForConsole } from "./review.mts"
 import { sanitizeForSingleLine } from "./typescript-helpers.mts"
-import type { AggregatorSubmitResult } from "./ai.mts"
 
-interface AnalysisDependencies {
+interface RunAnalysisDependencies {
 	spawnGit: SpawnGit
 	fetch: Fetch
 	logger: Logger
@@ -27,7 +26,7 @@ interface AnalysisDependencies {
 	random: Random
 }
 
-interface ReviewSubmissionDependencies {
+interface SubmitPrReviewDependencies {
 	spawnGit: SpawnGit
 	githubFetch: GitHubFetch
 	fetch: Fetch
@@ -37,7 +36,7 @@ interface ReviewSubmissionDependencies {
 	random: Random
 }
 
-interface PullRequestReviewDependencies {
+interface RunOnPullRequestDependencies {
 	spawnGit: SpawnGit
 	getAgents: GetAgents
 	githubFetch: GitHubFetch
@@ -48,7 +47,7 @@ interface PullRequestReviewDependencies {
 	random: Random
 }
 
-interface LabelTriggerReviewDependencies {
+interface RunOnLabelTriggerDependencies {
 	spawnGit: SpawnGit
 	getAgents: GetAgents
 	githubFetch: GitHubFetch
@@ -59,7 +58,7 @@ interface LabelTriggerReviewDependencies {
 	random: Random
 }
 
-interface LocalDiffReviewDependencies {
+interface RunOnLocalDiffDependencies {
 	spawnGit: SpawnGit
 	getAgents: GetAgents
 	fetch: Fetch
@@ -69,13 +68,13 @@ interface LocalDiffReviewDependencies {
 	random: Random
 }
 
-async function runAnalysis(dependencies: AnalysisDependencies, agents: readonly Agent[], aggregator: Agent, diffText: string, baseCommit: string, model: string, maxTokens: number, profile: ProviderProfile, submit?: (result: AiReviewResult) => Promise<AggregatorSubmitResult>): Promise<AiReviewResult> {
+async function runAnalysis(dependencies: RunAnalysisDependencies, agents: readonly Agent[], aggregator: Agent, diffText: string, baseCommit: string, model: string, maxTokens: number, profile: ProviderProfile, submit?: (result: AiReviewResult) => Promise<AggregatorSubmitResult>): Promise<AiReviewResult> {
 	await ensureCommitAvailable(dependencies, baseCommit)
 	const baseCommitContext = await getBaseCommitContext(dependencies, baseCommit)
 	return analyze(dependencies, baseCommitContext, diffText, agents, aggregator, baseCommit, model, maxTokens, profile, submit)
 }
 
-async function submitPrReview(dependencies: ReviewSubmissionDependencies, reviewerRun: ReviewerRun, aggregator: Agent, baseSha: string, githubConfiguration: GitHubConfiguration, model: string, maxTokens: number, profile: ProviderProfile): Promise<void> {
+async function submitPrReview(dependencies: SubmitPrReviewDependencies, reviewerRun: ReviewerRun, aggregator: Agent, baseSha: string, githubConfiguration: GitHubConfiguration, model: string, maxTokens: number, profile: ProviderProfile): Promise<void> {
 	const diffText = await fetchPullRequestDiff(dependencies, githubConfiguration)
 
 	if (diffText.trim() === "") {
@@ -97,7 +96,7 @@ async function submitPrReview(dependencies: ReviewSubmissionDependencies, review
 	dependencies.logger.log("PR review submitted successfully")
 }
 
-export async function runOnPullRequest(dependencies: PullRequestReviewDependencies, configuration: PullRequestConfiguration, model: string, maxTokens: number, profile: ProviderProfile): Promise<void> {
+export async function runOnPullRequest(dependencies: RunOnPullRequestDependencies, configuration: PullRequestConfiguration, model: string, maxTokens: number, profile: ProviderProfile): Promise<void> {
 	const metadata = await fetchPullRequestMetadata(dependencies, configuration.github)
 	const promptAgents = await dependencies.getAgents()
 	const reviewerRun = deriveReviewerRun(configuration.agents, promptAgents)
@@ -105,7 +104,7 @@ export async function runOnPullRequest(dependencies: PullRequestReviewDependenci
 	await submitPrReview(dependencies, reviewerRun, aggregator, metadata.baseSha, configuration.github, model, maxTokens, profile)
 }
 
-export async function runOnLabelTrigger(dependencies: LabelTriggerReviewDependencies, configuration: LabelTriggerConfiguration, model: string, maxTokens: number, profile: ProviderProfile): Promise<void> {
+export async function runOnLabelTrigger(dependencies: RunOnLabelTriggerDependencies, configuration: LabelTriggerConfiguration, model: string, maxTokens: number, profile: ProviderProfile): Promise<void> {
 	const metadata = await fetchPullRequestMetadata(dependencies, configuration.github)
 
 	// The guard has no listed spelling to name because none matched, so the message echoes the configured `TRIGGER_LABEL`, a value configuration already accepted as matching `Review Start` ignoring case.
@@ -129,12 +128,12 @@ export async function runOnLabelTrigger(dependencies: LabelTriggerReviewDependen
 
 // workspaceDirectory is advisory and only appears in diagnostics.
 // The working directory is captured where the git spawner is created, so a misaligned argument here surfaces as a misleading message instead of a read from the wrong directory.
-export async function runOnLocalDiff(dependencies: LocalDiffReviewDependencies, configuration: LocalDiffConfiguration, model: string, maxTokens: number, workspaceDirectory: string, profile: ProviderProfile): Promise<string> {
+export async function runOnLocalDiff(dependencies: RunOnLocalDiffDependencies, configuration: LocalDiffConfiguration, model: string, maxTokens: number, workspaceDirectory: string, profile: ProviderProfile): Promise<string> {
 	await validateGitEnvironment(dependencies, configuration.baseCommit, configuration.headCommit, workspaceDirectory)
 
 	const diffText = await generateLocalDiff(dependencies, configuration.baseCommit, configuration.headCommit)
 
-	// The aggregator is resolved before the empty-diff return, so a missing aggregator prompt fails a run with nothing to diff; the reviewer selection below is resolved only when there is a diff to review.
+	// The aggregator is resolved before the empty-diff return, so a missing aggregator prompt fails a run with nothing to diff.
 	const promptAgents = await dependencies.getAgents()
 	const aggregator = findAggregator(promptAgents)
 

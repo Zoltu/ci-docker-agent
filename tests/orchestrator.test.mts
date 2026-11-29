@@ -210,7 +210,6 @@ describe("runOnPullRequest", () => {
 			IDENTITY_PROFILE,
 		)
 
-		// A repository without .ci-agents resolves the built-in Default alone, so an automatic run on an opened pull request is a full review of one reviewer and its total cannot fall below that count.
 		expect(submittedReviews()).toHaveLength(1)
 		expect(submittedReviews()[0]!.body).toContain("Reviewers: All 1 reviewer ran.")
 		expect(submittedReviews()[0]!.body).not.toContain("**")
@@ -267,7 +266,6 @@ describe("runOnPullRequest", () => {
 			IDENTITY_PROFILE,
 		)
 
-		// AGENTS can name the built-in Default too, so a selection that names every selectable reviewer left nobody out and must not report more reviewers than the run had.
 		expect(submittedReviews()).toHaveLength(1)
 		expect(submittedReviews()[0]!.body).toContain("Reviewers: All 2 reviewers ran.")
 		expect(submittedReviews()[0]!.body).not.toContain("**")
@@ -525,7 +523,6 @@ describe("runOnPullRequest", () => {
 	})
 
 	it("reads each prompt directory exactly once in a run", async () => {
-		// The selection, the coverage claim, and the aggregator are all derived from this one read, so no second read can describe a different directory state.
 		const readDirectories: string[] = []
 		const readAgents: AgentReader = async (directory) => {
 			readDirectories.push(directory)
@@ -556,7 +553,6 @@ describe("runOnPullRequest", () => {
 	})
 
 	it("fails on a missing aggregator prompt before reporting an empty diff", async () => {
-		// The aggregator is resolved from the same read before the diff is fetched, so a misconfigured aggregator fails a run that would otherwise report nothing to review.
 		const { githubFetch, submitCallCount } = makeGithubFetch({ diffText: "" })
 
 		await expect(runOnPullRequest(
@@ -976,6 +972,38 @@ describe("runOnLabelTrigger", () => {
 		})
 	})
 
+	describe("prompt directory reads", () => {
+		it("reads each prompt directory exactly once in a run", async () => {
+			const readDirectories: string[] = []
+			const readAgents: AgentReader = async (directory) => {
+				readDirectories.push(directory)
+				if (directory === `${workspaceDirectory}/.ci-agents`) return [makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]
+				return []
+			}
+			const { githubFetch, submittedReviews } = makeGithubFetch({ diffText: SAMPLE_DIFF, labelNames: [REVIEW_START_LABEL] })
+
+			await runOnLabelTrigger(
+				{
+					spawnGit: makeSpawnGitOk(),
+					getAgents: createGetAgents(readAgents, workspaceDirectory),
+					githubFetch,
+					fetch: makeFetch("Good work"),
+					logger: silentLogger,
+					debugWriter: noopDebugWriter,
+					sleep: instantSleep,
+					random: fixedRandom,
+				},
+				makeLabelTriggerConfiguration(),
+				"test-model",
+				100_000,
+				IDENTITY_PROFILE,
+			)
+
+			expect(readDirectories).toEqual([`${workspaceDirectory}/.ci-agents`, BUILTIN_AGENTS_DIRECTORY])
+			expect(submittedReviews()).toHaveLength(1)
+		})
+	})
+
 	describe("failures", () => {
 		it("rejects when the trigger label is not on the pull request and removes nothing", async () => {
 			const { githubFetch, deletedLabelUrls, submitCallCount } = makeGithubFetch({ diffText: SAMPLE_DIFF, labelNames: ["Reviewer - Security"] })
@@ -1186,7 +1214,6 @@ describe("runOnLabelTrigger", () => {
 		})
 
 		it("fails on a missing aggregator prompt before reporting an empty diff, after removing the trigger label", async () => {
-			// The aggregator is resolved from the same read before the diff is fetched, so a misconfigured aggregator fails a run that would otherwise report nothing to review.
 			const logLines: string[] = []
 			const logger: Logger = { log: (...data: unknown[]) => logLines.push(data.map(String).join(" ")) }
 			const { githubFetch, deletedLabelUrls, submitCallCount } = makeGithubFetch({ diffText: "", labelNames: [REVIEW_START_LABEL] })
@@ -1213,38 +1240,6 @@ describe("runOnLabelTrigger", () => {
 			expect(logLines).not.toContain("No files changed, nothing to review")
 			expect(submitCallCount()).toBe(0)
 		})
-
-	})
-
-	it("reads each prompt directory exactly once in a run", async () => {
-		// The selection, the coverage claim, and the aggregator are all derived from this one read, so no second read can describe a different directory state.
-		const readDirectories: string[] = []
-		const readAgents: AgentReader = async (directory) => {
-			readDirectories.push(directory)
-			if (directory === `${workspaceDirectory}/.ci-agents`) return [makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]
-			return []
-		}
-		const { githubFetch, submittedReviews } = makeGithubFetch({ diffText: SAMPLE_DIFF, labelNames: [REVIEW_START_LABEL] })
-
-		await runOnLabelTrigger(
-			{
-				spawnGit: makeSpawnGitOk(),
-				getAgents: createGetAgents(readAgents, workspaceDirectory),
-				githubFetch,
-				fetch: makeFetch("Good work"),
-				logger: silentLogger,
-				debugWriter: noopDebugWriter,
-				sleep: instantSleep,
-				random: fixedRandom,
-			},
-			makeLabelTriggerConfiguration(),
-			"test-model",
-			100_000,
-			IDENTITY_PROFILE,
-		)
-
-		expect(readDirectories).toEqual([`${workspaceDirectory}/.ci-agents`, BUILTIN_AGENTS_DIRECTORY])
-		expect(submittedReviews()).toHaveLength(1)
 	})
 })
 
@@ -1406,28 +1401,7 @@ describe("runOnLocalDiff", () => {
 		expect(result).toContain("Looks good")
 	})
 
-	it("fails on a missing aggregator prompt before reporting an empty diff", async () => {
-		// The aggregator is resolved from the same read before the empty-diff guard, so a misconfigured aggregator fails a run that would otherwise report nothing to review.
-		await expect(runOnLocalDiff(
-			{
-				spawnGit: makeSpawnGitOk(),
-				getAgents: makeGetAgents([]),
-				fetch: makeFetch(""),
-				logger: silentLogger,
-				debugWriter: noopDebugWriter,
-				sleep: instantSleep,
-				random: fixedRandom,
-			},
-			makeLocalDiffConfiguration(),
-			"test-model",
-			100_000,
-			workspaceDirectory,
-			IDENTITY_PROFILE,
-		)).rejects.toThrow("No aggregator agent found in .ci-agents/ or the built-in agents directory")
-	})
-
 	it("reads each prompt directory exactly once in a run", async () => {
-		// The selection and the aggregator are both derived from this one read, so no second read can describe a different directory state.
 		const readDirectories: string[] = []
 		const readAgents: AgentReader = async (directory) => {
 			readDirectories.push(directory)
@@ -1454,5 +1428,24 @@ describe("runOnLocalDiff", () => {
 
 		expect(readDirectories).toEqual([`${workspaceDirectory}/.ci-agents`, BUILTIN_AGENTS_DIRECTORY])
 		expect(result).toContain("Looks good")
+	})
+
+	it("fails on a missing aggregator prompt before reporting an empty diff", async () => {
+		await expect(runOnLocalDiff(
+			{
+				spawnGit: makeSpawnGitOk(),
+				getAgents: makeGetAgents([]),
+				fetch: makeFetch(""),
+				logger: silentLogger,
+				debugWriter: noopDebugWriter,
+				sleep: instantSleep,
+				random: fixedRandom,
+			},
+			makeLocalDiffConfiguration(),
+			"test-model",
+			100_000,
+			workspaceDirectory,
+			IDENTITY_PROFILE,
+		)).rejects.toThrow("No aggregator agent found in .ci-agents/ or the built-in agents directory")
 	})
 })

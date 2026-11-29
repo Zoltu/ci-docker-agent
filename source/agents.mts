@@ -22,7 +22,6 @@ export interface PromptAgents {
 
 export type GetAgents = () => Promise<PromptAgents>
 
-// `deriveReviewerRun` assembles a valid pair, and the coverage claim must describe exactly the agents that ran.
 export interface ReviewerRun {
 	readonly agents: readonly Agent[]
 	readonly coverage: ReviewerCoverage
@@ -77,7 +76,7 @@ function filterOutAggregator(agents: readonly Agent[]): Agent[] {
 	return agents.filter(a => !isAggregatorName(a.name))
 }
 
-// A user prompt can shadow a built-in name, so the user directory's aggregator wins over the built-in one.
+// A user prompt can shadow a built-in name.
 export function findAggregator(promptAgents: PromptAgents): Agent {
 	const userAggregator = promptAgents.userAgents.find(agent => isAggregatorName(agent.name))
 	if (userAggregator) return userAggregator
@@ -101,7 +100,7 @@ function assertDistinctAgentNames(agents: readonly Agent[]): void {
 }
 
 // The aggregator prompt file sits in an agent directory too, so without this the available-agent list would advertise a selector that always fails.
-// A user prompt can shadow a builtin name, so each name appears once, in the order the directories are read; a collision inside one directory is a duplicate prompt instead, which the next selector label would otherwise resolve against only one of.
+// Each name appears once, in the order the directories are read; a collision inside one directory is a duplicate prompt instead, which the next selector label would otherwise resolve against only one of.
 export function selectableAgentNames(promptAgents: PromptAgents): readonly string[] {
 	assertDistinctAgentNames(promptAgents.userAgents)
 	assertDistinctAgentNames(promptAgents.builtinAgents)
