@@ -28,7 +28,7 @@ function formatReviewerCount(reviewerCount: number): string {
 // Emphasis on the full-review line would become wallpaper, because almost every review is a full review; a partial review is loud instead, because a human auditor has to notice it before trusting the review.
 // `resolveAgents` rejects two spellings of one reviewer, so that list's length is the number of reviewers that ran.
 // A selection that names no reviewer leaves no name to list, so the warning drops the colon and the list rather than rendering a dangling one.
-// Only the caller that assembles a `ReviewerRun` guarantees that the claim describes exactly the agents that ran; this function takes the value as plain data and cannot check it.
+// Only `deriveReviewerRun` guarantees that the claim describes exactly the agents that ran; this function takes the value as plain data and cannot check it.
 function formatReviewerRunNotice(coverage: ReviewerCoverage): string {
 	if (coverage.kind === "full") return `${REVIEWER_RUN_LEAD}${ALL_REVIEWERS_NAME} ${formatReviewerCount(coverage.reviewerCount)} ran.`
 	// A partial notice always has a denominator above its numerator, so the denominator is plural even when it is one.

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test"
-import { createGetAgents, deriveReviewerCoverage, findAggregator, resolveAgents, selectAllReviewerNames, selectableAgentNames } from "../source/agents.mts"
+import { createGetAgents, deriveReviewerRun, findAggregator, resolveAgents, selectableAgentNames } from "../source/agents.mts"
 import type { Agent, AgentReader, PromptAgents } from "../source/agents.mts"
 import { selectAgentNamesFromLabels } from "../source/labels.mts"
 import { BUILTIN_AGENTS_DIRECTORY } from "../source/paths.mts"
@@ -194,16 +194,16 @@ describe("resolveAgents", () => {
 	})
 })
 
-describe("deriveReviewerCoverage", () => {
+describe("deriveReviewerRun", () => {
 	it("claims a full run when 'run all agents' resolves every repository prompt", () => {
 		const promptAgents: PromptAgents = {
 			userAgents: [{ name: "Bug Hunter", prompt: "Bug hunter prompt" }, { name: "Security", prompt: "Security prompt" }],
 			builtinAgents: [{ name: "Default", prompt: "Default prompt" }],
 		}
-		const agents = resolveAgents("run all agents", promptAgents)
+		const run = deriveReviewerRun("run all agents", promptAgents)
 
-		expect(agents.map((agent: Agent) => agent.name)).toEqual(["Bug Hunter", "Security"])
-		expect(deriveReviewerCoverage(agents, selectAllReviewerNames(promptAgents.userAgents))).toEqual({ kind: "full", reviewerCount: 2 })
+		expect(run.agents.map((agent: Agent) => agent.name)).toEqual(["Bug Hunter", "Security"])
+		expect(run.coverage).toEqual({ kind: "full", reviewerCount: 2 })
 	})
 
 	it("claims a full run of the built-in Default when the repository ships no prompt", () => {
@@ -211,10 +211,10 @@ describe("deriveReviewerCoverage", () => {
 			userAgents: [],
 			builtinAgents: [{ name: "Default", prompt: "Default prompt" }, { name: "Aggregator", prompt: "Aggregator prompt" }],
 		}
-		const agents = resolveAgents("run all agents", promptAgents)
+		const run = deriveReviewerRun("run all agents", promptAgents)
 
-		expect(agents.map((agent: Agent) => agent.name)).toEqual(["Default"])
-		expect(deriveReviewerCoverage(agents, selectAllReviewerNames(promptAgents.userAgents))).toEqual({ kind: "full", reviewerCount: 1 })
+		expect(run.agents.map((agent: Agent) => agent.name)).toEqual(["Default"])
+		expect(run.coverage).toEqual({ kind: "full", reviewerCount: 1 })
 	})
 
 	it("claims a full run when an explicit selection names every repository prompt", () => {
@@ -222,9 +222,9 @@ describe("deriveReviewerCoverage", () => {
 			userAgents: [{ name: "Bug Hunter", prompt: "Bug hunter prompt" }, { name: "Security", prompt: "Security prompt" }],
 			builtinAgents: [{ name: "Default", prompt: "Default prompt" }],
 		}
-		const agents = resolveAgents(["Bug Hunter", "Security"], promptAgents)
+		const run = deriveReviewerRun(["Bug Hunter", "Security"], promptAgents)
 
-		expect(deriveReviewerCoverage(agents, selectAllReviewerNames(promptAgents.userAgents))).toEqual({ kind: "full", reviewerCount: 2 })
+		expect(run.coverage).toEqual({ kind: "full", reviewerCount: 2 })
 	})
 
 	it("claims a full run of every reviewer that ran when a selection also adds the built-in Default", () => {
@@ -232,10 +232,10 @@ describe("deriveReviewerCoverage", () => {
 			userAgents: [{ name: "Bug Hunter", prompt: "Bug hunter prompt" }, { name: "Security", prompt: "Security prompt" }],
 			builtinAgents: [{ name: "Default", prompt: "Default prompt" }],
 		}
-		const agents = resolveAgents(["Bug Hunter", "Security", "Default"], promptAgents)
+		const run = deriveReviewerRun(["Bug Hunter", "Security", "Default"], promptAgents)
 
 		// The reference set is the two repository prompts, and the run covered both and added one, so the count is three rather than two.
-		expect(deriveReviewerCoverage(agents, selectAllReviewerNames(promptAgents.userAgents))).toEqual({ kind: "full", reviewerCount: 3 })
+		expect(run.coverage).toEqual({ kind: "full", reviewerCount: 3 })
 	})
 
 	it("claims a partial run with every reviewer that ran, in selection order, against the reviewers the pull request could run", () => {
@@ -243,10 +243,10 @@ describe("deriveReviewerCoverage", () => {
 			userAgents: [{ name: "Bug Hunter", prompt: "Bug hunter prompt" }, { name: "Security", prompt: "Security prompt" }, { name: "Architect", prompt: "Architect prompt" }],
 			builtinAgents: [],
 		}
-		const agents = resolveAgents(["Security", "Architect"], promptAgents)
+		const run = deriveReviewerRun(["Security", "Architect"], promptAgents)
 
 		// The listed names follow the selection rather than the directory, because they are the reviewers the run selected, in the order the selection named them.
-		expect(deriveReviewerCoverage(agents, selectAllReviewerNames(promptAgents.userAgents))).toEqual({ kind: "partial", ranReviewerNames: ["Security", "Architect"], possibleReviewerCount: 3 })
+		expect(run.coverage).toEqual({ kind: "partial", ranReviewerNames: ["Security", "Architect"], possibleReviewerCount: 3 })
 	})
 
 	it("claims a partial run when a selection names only a built-in reviewer", () => {
@@ -254,10 +254,10 @@ describe("deriveReviewerCoverage", () => {
 			userAgents: [{ name: "Bug Hunter", prompt: "Bug hunter prompt" }, { name: "Security", prompt: "Security prompt" }],
 			builtinAgents: [{ name: "Default", prompt: "Default prompt" }],
 		}
-		const agents = resolveAgents(["Default"], promptAgents)
+		const run = deriveReviewerRun(["Default"], promptAgents)
 
 		// The denominator counts every reviewer the pull request could run, so a reviewer no bare run uses is measured against the two reference reviewers plus itself.
-		expect(deriveReviewerCoverage(agents, selectAllReviewerNames(promptAgents.userAgents))).toEqual({ kind: "partial", ranReviewerNames: ["Default"], possibleReviewerCount: 3 })
+		expect(run.coverage).toEqual({ kind: "partial", ranReviewerNames: ["Default"], possibleReviewerCount: 3 })
 	})
 
 	it("claims a partial total above the number of reviewers that ran, whatever the selection", () => {
@@ -269,8 +269,7 @@ describe("deriveReviewerCoverage", () => {
 		const selections: readonly (readonly string[])[] = [[], ["Security"], ["Default"], ["Security", "Default"]]
 
 		for (const selection of selections) {
-			const agents = resolveAgents(selection, promptAgents)
-			const coverage = deriveReviewerCoverage(agents, selectAllReviewerNames(promptAgents.userAgents))
+			const coverage = deriveReviewerRun(selection, promptAgents).coverage
 			if (coverage.kind !== "partial") throw new Error(`selection "${selection.join(", ")}" left no reviewer out`)
 			expect(coverage.possibleReviewerCount).toBeGreaterThan(coverage.ranReviewerNames.length)
 		}
@@ -282,10 +281,10 @@ describe("deriveReviewerCoverage", () => {
 			userAgents: [{ name: "Bug Hunter", prompt: "Bug hunter prompt" }],
 			builtinAgents: [{ name: "Default", prompt: "Default prompt" }],
 		}
-		const agents = resolveAgents([], promptAgents)
+		const run = deriveReviewerRun([], promptAgents)
 
-		expect(agents).toEqual([])
-		expect(deriveReviewerCoverage(agents, selectAllReviewerNames(promptAgents.userAgents))).toEqual({ kind: "partial", ranReviewerNames: [], possibleReviewerCount: 1 })
+		expect(run.agents).toEqual([])
+		expect(run.coverage).toEqual({ kind: "partial", ranReviewerNames: [], possibleReviewerCount: 1 })
 	})
 
 	it("claims a full run for a selection spelled in a different case", () => {
@@ -293,10 +292,10 @@ describe("deriveReviewerCoverage", () => {
 			userAgents: [{ name: "Security", prompt: "Security prompt" }],
 			builtinAgents: [],
 		}
-		const agents = resolveAgents(["security"], promptAgents)
+		const run = deriveReviewerRun(["security"], promptAgents)
 
-		expect(agents.map((agent: Agent) => agent.name)).toEqual(["Security"])
-		expect(deriveReviewerCoverage(agents, selectAllReviewerNames(promptAgents.userAgents))).toEqual({ kind: "full", reviewerCount: 1 })
+		expect(run.agents.map((agent: Agent) => agent.name)).toEqual(["Security"])
+		expect(run.coverage).toEqual({ kind: "full", reviewerCount: 1 })
 	})
 })
 

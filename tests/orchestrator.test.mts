@@ -1,6 +1,6 @@
 import { describe, it, expect } from "bun:test"
 import { runOnLabelTrigger, runOnPullRequest, runOnLocalDiff } from "../source/orchestrator.mts"
-import { AGGREGATOR_AGENT_NAME, createGetAgents, type Agent, type AgentReader, type GetAgents } from "../source/agents.mts"
+import { createGetAgents, type Agent, type AgentReader, type GetAgents } from "../source/agents.mts"
 import { BUILTIN_AGENTS_DIRECTORY } from "../source/paths.mts"
 import { REVIEW_START_LABEL } from "../source/labels.mts"
 import { IDENTITY_PROFILE } from "../source/provider-profiles.mts"
@@ -22,7 +22,7 @@ const workspaceDirectory = "/test/workspace"
 // The shipped builtin agents directory holds the Default reviewer and the Aggregator, so a repository with no .ci-agents of its own reviews with Default alone.
 const shippedBuiltinAgents: Agent[] = [
 	{ name: "Default", prompt: "Builtin default prompt." },
-	{ name: AGGREGATOR_AGENT_NAME, prompt: "Aggregate." },
+	{ name: "Aggregator", prompt: "Aggregate." },
 ]
 
 function makeReadAgents(userAgents: Agent[], builtinAgents: Agent[] = []): AgentReader {
@@ -170,7 +170,7 @@ describe("runOnPullRequest", () => {
 		await runOnPullRequest(
 			{
 				spawnGit: makeSpawnGitOk(),
-				getAgents: makeGetAgents([makeAgent(), { name: AGGREGATOR_AGENT_NAME, prompt: "Aggregate." }]),
+				getAgents: makeGetAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
 				githubFetch,
 				fetch: makeFetch("Great work"),
 				logger: silentLogger,
@@ -221,7 +221,7 @@ describe("runOnPullRequest", () => {
 		const userAgents: Agent[] = [
 			{ name: "Bug Hunter", prompt: "Bug hunter prompt." },
 			{ name: "Security", prompt: "Security prompt." },
-			{ name: AGGREGATOR_AGENT_NAME, prompt: "Aggregate." },
+			{ name: "Aggregator", prompt: "Aggregate." },
 		]
 		const { githubFetch, submittedReviews } = makeGithubFetch({ diffText: SAMPLE_DIFF })
 
@@ -253,7 +253,7 @@ describe("runOnPullRequest", () => {
 		await runOnPullRequest(
 			{
 				spawnGit: makeSpawnGitOk(),
-				getAgents: makeGetAgents([{ name: "Security", prompt: "Security prompt." }, { name: AGGREGATOR_AGENT_NAME, prompt: "Aggregate." }], builtinAgents),
+				getAgents: makeGetAgents([{ name: "Security", prompt: "Security prompt." }, { name: "Aggregator", prompt: "Aggregate." }], builtinAgents),
 				githubFetch,
 				fetch: makeFetch("Great work"),
 				logger: silentLogger,
@@ -279,7 +279,7 @@ describe("runOnPullRequest", () => {
 		await runOnPullRequest(
 			{
 				spawnGit: makeSpawnGitOk(),
-				getAgents: makeGetAgents([makeAgent(), { name: AGGREGATOR_AGENT_NAME, prompt: "Aggregate." }]),
+				getAgents: makeGetAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
 				githubFetch,
 				fetch: makeFetch("Great work"),
 				logger: silentLogger,
@@ -302,7 +302,7 @@ describe("runOnPullRequest", () => {
 		const userAgents: Agent[] = [
 			{ name: "Bug Hunter", prompt: "Bug hunter prompt." },
 			{ name: "Security", prompt: "Security prompt." },
-			{ name: AGGREGATOR_AGENT_NAME, prompt: "Aggregate." },
+			{ name: "Aggregator", prompt: "Aggregate." },
 		]
 		// An opened run carries no trigger label, so a stale `Reviewer - All` or `Reviewer - Aggregator` label must not be read and no label may be removed.
 		const { githubFetch, deletedLabelUrls, submittedReviews } = makeGithubFetch({ diffText: SAMPLE_DIFF, labelNames: [REVIEW_START_LABEL, "Reviewer - All", "Reviewer - Aggregator", "Reviewer - Bug Hunter"] })
@@ -325,7 +325,7 @@ describe("runOnPullRequest", () => {
 		)
 
 		// The automatic run selects every user agent, so the labels neither narrow the selection nor fail it.
-		const agentNames = requestedAgentNames(capturedBodies, userAgents).filter(name => name !== AGGREGATOR_AGENT_NAME)
+		const agentNames = requestedAgentNames(capturedBodies, userAgents).filter(name => name !== "Aggregator")
 		expect(agentNames.sort()).toEqual(["Bug Hunter", "Security"])
 		expect(capturedBodies).toHaveLength(3)
 		expect(submittedReviews()).toHaveLength(1)
@@ -339,7 +339,7 @@ describe("runOnPullRequest", () => {
 		await runOnPullRequest(
 			{
 				spawnGit: makeSpawnGitOk(),
-				getAgents: makeGetAgents([makeAgent(), { name: AGGREGATOR_AGENT_NAME, prompt: "Aggregate." }]),
+				getAgents: makeGetAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
 				githubFetch,
 				fetch: makeFetch("Great work", capturedBodies),
 				logger: silentLogger,
@@ -382,7 +382,7 @@ describe("runOnPullRequest", () => {
 		await expect(runOnPullRequest(
 			{
 				spawnGit: makeSpawnGitOk(),
-				getAgents: makeGetAgents([makeAgent(), { name: AGGREGATOR_AGENT_NAME, prompt: "Aggregate." }]),
+				getAgents: makeGetAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
 				githubFetch: makeGithubFetch({ diffText: SAMPLE_DIFF, submitResponses: [{ status: 500, body: "rate limited\nFORGED LOG LINE" }] }).githubFetch,
 				fetch: makeFetch("Good work"),
 				logger: silentLogger,
@@ -429,7 +429,7 @@ describe("runOnPullRequest", () => {
 		await runOnPullRequest(
 			{
 				spawnGit: makeSpawnGitOk(),
-				getAgents: makeGetAgents([makeAgent(), { name: AGGREGATOR_AGENT_NAME, prompt: "Aggregate." }]),
+				getAgents: makeGetAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
 				githubFetch,
 				fetch,
 				logger: silentLogger,
@@ -465,7 +465,7 @@ describe("runOnPullRequest", () => {
 			await expect(runOnPullRequest(
 				{
 					spawnGit: makeSpawnGitOk(),
-					getAgents: makeGetAgents([makeAgent(), { name: AGGREGATOR_AGENT_NAME, prompt: "Aggregate." }]),
+					getAgents: makeGetAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
 					githubFetch,
 					fetch: makeFetch("Good work"),
 					logger: silentLogger,
@@ -488,7 +488,7 @@ describe("runOnPullRequest", () => {
 		const userAgents: Agent[] = [
 			{ name: "Bug Hunter", prompt: "Bug hunter prompt." },
 			{ name: "Security", prompt: "Security prompt." },
-			{ name: AGGREGATOR_AGENT_NAME, prompt: "Aggregate." },
+			{ name: "Aggregator", prompt: "Aggregate." },
 		]
 		const capturedBodies: string[] = []
 		const respond = makeFetch("Good work")
@@ -529,7 +529,7 @@ describe("runOnPullRequest", () => {
 		const readDirectories: string[] = []
 		const readAgents: AgentReader = async (directory) => {
 			readDirectories.push(directory)
-			if (directory === `${workspaceDirectory}/.ci-agents`) return [makeAgent(), { name: AGGREGATOR_AGENT_NAME, prompt: "Aggregate." }]
+			if (directory === `${workspaceDirectory}/.ci-agents`) return [makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]
 			return []
 		}
 		const { githubFetch, submittedReviews } = makeGithubFetch({ diffText: SAMPLE_DIFF })
@@ -554,13 +554,37 @@ describe("runOnPullRequest", () => {
 		expect(readDirectories).toEqual([`${workspaceDirectory}/.ci-agents`, BUILTIN_AGENTS_DIRECTORY])
 		expect(submittedReviews()).toHaveLength(1)
 	})
+
+	it("fails on a missing aggregator prompt before reporting an empty diff", async () => {
+		// The aggregator is resolved from the same read before the diff is fetched, so a misconfigured aggregator fails a run that would otherwise report nothing to review.
+		const { githubFetch, submitCallCount } = makeGithubFetch({ diffText: "" })
+
+		await expect(runOnPullRequest(
+			{
+				spawnGit: makeSpawnGitOk(),
+				getAgents: makeGetAgents([makeAgent()]),
+				githubFetch,
+				fetch: makeFetch(""),
+				logger: silentLogger,
+				debugWriter: noopDebugWriter,
+				sleep: instantSleep,
+				random: fixedRandom,
+			},
+			makePullRequestConfiguration(),
+			"test-model",
+			100_000,
+			IDENTITY_PROFILE,
+		)).rejects.toThrow("No aggregator agent found in .ci-agents/ or the built-in agents directory")
+
+		expect(submitCallCount()).toBe(0)
+	})
 })
 
 describe("runOnLabelTrigger", () => {
 	const namedAgents: Agent[] = [
 		{ name: "Bug Hunter", prompt: "Bug hunter prompt." },
 		{ name: "Security", prompt: "Security prompt." },
-		{ name: AGGREGATOR_AGENT_NAME, prompt: "Aggregate." },
+		{ name: "Aggregator", prompt: "Aggregate." },
 	]
 	const builtinOnlyAgents: Agent[] = [
 		{ name: "Default", prompt: "Builtin default prompt." },
@@ -580,7 +604,7 @@ describe("runOnLabelTrigger", () => {
 			await runOnLabelTrigger(
 				{
 					spawnGit: makeSpawnGitOk(),
-					getAgents: makeGetAgents([makeAgent(), { name: AGGREGATOR_AGENT_NAME, prompt: "Aggregate." }]),
+					getAgents: makeGetAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
 					githubFetch,
 					fetch,
 					logger: silentLogger,
@@ -667,7 +691,7 @@ describe("runOnLabelTrigger", () => {
 			const userAgents: Agent[] = [
 				{ name: "Security", prompt: "Security prompt." },
 				{ name: hostileReviewerName, prompt: "Hostile prompt." },
-				{ name: AGGREGATOR_AGENT_NAME, prompt: "Aggregate." },
+				{ name: "Aggregator", prompt: "Aggregate." },
 			]
 			const { githubFetch, deletedLabelUrls } = makeGithubFetch({ diffText: SAMPLE_DIFF, labelNames })
 			const logLines: string[] = []
@@ -754,7 +778,7 @@ describe("runOnLabelTrigger", () => {
 			)
 
 			// Agents run concurrently, so the request order is a scheduling detail; the set of agents that produced a request is not.
-			const agentNames = requestedAgentNames(capturedBodies, namedAgents).filter(name => name !== AGGREGATOR_AGENT_NAME)
+			const agentNames = requestedAgentNames(capturedBodies, namedAgents).filter(name => name !== "Aggregator")
 			expect(agentNames.sort()).toEqual(["Bug Hunter", "Security"])
 			expect(capturedBodies).toHaveLength(3)
 			expect(submittedReviews()).toHaveLength(1)
@@ -918,7 +942,7 @@ describe("runOnLabelTrigger", () => {
 			)
 
 			// An unrelated label is neither a selector nor a near miss, so the run keeps the automatic all-agent selection.
-			const agentNames = requestedAgentNames(capturedBodies, namedAgents).filter(name => name !== AGGREGATOR_AGENT_NAME)
+			const agentNames = requestedAgentNames(capturedBodies, namedAgents).filter(name => name !== "Aggregator")
 			expect(agentNames.sort()).toEqual(["Bug Hunter", "Security"])
 			expect(submittedReviews()).toHaveLength(1)
 		})
@@ -1107,7 +1131,7 @@ describe("runOnLabelTrigger", () => {
 			const collidingAgents: Agent[] = [
 				{ name: "Security", prompt: "Security prompt." },
 				{ name: "security", prompt: "Lowercase prompt." },
-				{ name: AGGREGATOR_AGENT_NAME, prompt: "Aggregate." },
+				{ name: "Aggregator", prompt: "Aggregate." },
 			]
 			const { githubFetch, deletedLabelUrls, submitCallCount } = makeGithubFetch({ diffText: SAMPLE_DIFF, labelNames: [REVIEW_START_LABEL, "Reviewer - Security"] })
 
@@ -1160,6 +1184,67 @@ describe("runOnLabelTrigger", () => {
 				expect(submitCallCount()).toBe(0)
 			}
 		})
+
+		it("fails on a missing aggregator prompt before reporting an empty diff, after removing the trigger label", async () => {
+			// The aggregator is resolved from the same read before the diff is fetched, so a misconfigured aggregator fails a run that would otherwise report nothing to review.
+			const logLines: string[] = []
+			const logger: Logger = { log: (...data: unknown[]) => logLines.push(data.map(String).join(" ")) }
+			const { githubFetch, deletedLabelUrls, submitCallCount } = makeGithubFetch({ diffText: "", labelNames: [REVIEW_START_LABEL] })
+
+			await expect(runOnLabelTrigger(
+				{
+					spawnGit: makeSpawnGitOk(),
+					getAgents: makeGetAgents([makeAgent()]),
+					githubFetch,
+					fetch: makeFetch(""),
+					logger,
+					debugWriter: noopDebugWriter,
+					sleep: instantSleep,
+					random: fixedRandom,
+				},
+				makeLabelTriggerConfiguration(),
+				"test-model",
+				100_000,
+				IDENTITY_PROFILE,
+			)).rejects.toThrow("No aggregator agent found in .ci-agents/ or the built-in agents directory")
+
+			// The trigger label is gone before the prompt directories are read, so the run is retryable by adding that one label back.
+			expect(deletedLabelNames(deletedLabelUrls())).toEqual([REVIEW_START_LABEL])
+			expect(logLines).not.toContain("No files changed, nothing to review")
+			expect(submitCallCount()).toBe(0)
+		})
+
+	})
+
+	it("reads each prompt directory exactly once in a run", async () => {
+		// The selection, the coverage claim, and the aggregator are all derived from this one read, so no second read can describe a different directory state.
+		const readDirectories: string[] = []
+		const readAgents: AgentReader = async (directory) => {
+			readDirectories.push(directory)
+			if (directory === `${workspaceDirectory}/.ci-agents`) return [makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]
+			return []
+		}
+		const { githubFetch, submittedReviews } = makeGithubFetch({ diffText: SAMPLE_DIFF, labelNames: [REVIEW_START_LABEL] })
+
+		await runOnLabelTrigger(
+			{
+				spawnGit: makeSpawnGitOk(),
+				getAgents: createGetAgents(readAgents, workspaceDirectory),
+				githubFetch,
+				fetch: makeFetch("Good work"),
+				logger: silentLogger,
+				debugWriter: noopDebugWriter,
+				sleep: instantSleep,
+				random: fixedRandom,
+			},
+			makeLabelTriggerConfiguration(),
+			"test-model",
+			100_000,
+			IDENTITY_PROFILE,
+		)
+
+		expect(readDirectories).toEqual([`${workspaceDirectory}/.ci-agents`, BUILTIN_AGENTS_DIRECTORY])
+		expect(submittedReviews()).toHaveLength(1)
 	})
 })
 
@@ -1169,7 +1254,6 @@ describe("runOnLocalDiff", () => {
 			{
 				spawnGit: makeSpawnGitOk(),
 				getAgents: makeGetAgents([], shippedBuiltinAgents),
-				githubFetch: async () => new Response(),
 				fetch: makeFetch(""),
 				logger: silentLogger,
 				debugWriter: noopDebugWriter,
@@ -1190,8 +1274,7 @@ describe("runOnLocalDiff", () => {
 		const result = await runOnLocalDiff(
 			{
 				spawnGit: makeSpawnGitWithDiff(SAMPLE_DIFF),
-				getAgents: makeGetAgents([makeAgent(), { name: AGGREGATOR_AGENT_NAME, prompt: "Aggregate." }]),
-				githubFetch: async () => new Response(),
+				getAgents: makeGetAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
 				fetch: makeFetch("Looks good"),
 				logger: silentLogger,
 				debugWriter: noopDebugWriter,
@@ -1213,8 +1296,7 @@ describe("runOnLocalDiff", () => {
 		const result = await runOnLocalDiff(
 			{
 				spawnGit: makeSpawnGitWithDiff(SAMPLE_DIFF),
-				getAgents: makeGetAgents([makeAgent(), { name: AGGREGATOR_AGENT_NAME, prompt: "Aggregate." }]),
-				githubFetch: async () => new Response(),
+				getAgents: makeGetAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
 				fetch: makeFetch("Looks good", capturedBodies),
 				logger: silentLogger,
 				debugWriter: noopDebugWriter,
@@ -1245,7 +1327,6 @@ describe("runOnLocalDiff", () => {
 			{
 				spawnGit,
 				getAgents: makeGetAgents([]),
-				githubFetch: async () => new Response(),
 				fetch: makeFetch(""),
 				logger: silentLogger,
 				debugWriter: noopDebugWriter,
@@ -1271,7 +1352,6 @@ describe("runOnLocalDiff", () => {
 			{
 				spawnGit,
 				getAgents: makeGetAgents([]),
-				githubFetch: async () => new Response(),
 				fetch: makeFetch(""),
 				logger: silentLogger,
 				debugWriter: noopDebugWriter,
@@ -1308,8 +1388,7 @@ describe("runOnLocalDiff", () => {
 		const result = await runOnLocalDiff(
 			{
 				spawnGit: makeSpawnGitWithDiff(SAMPLE_DIFF),
-				getAgents: makeGetAgents([makeAgent(), { name: AGGREGATOR_AGENT_NAME, prompt: "Aggregate." }]),
-				githubFetch: async () => new Response(),
+				getAgents: makeGetAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
 				fetch,
 				logger: silentLogger,
 				debugWriter: noopDebugWriter,
@@ -1333,7 +1412,6 @@ describe("runOnLocalDiff", () => {
 			{
 				spawnGit: makeSpawnGitOk(),
 				getAgents: makeGetAgents([]),
-				githubFetch: async () => new Response(),
 				fetch: makeFetch(""),
 				logger: silentLogger,
 				debugWriter: noopDebugWriter,
@@ -1346,5 +1424,35 @@ describe("runOnLocalDiff", () => {
 			workspaceDirectory,
 			IDENTITY_PROFILE,
 		)).rejects.toThrow("No aggregator agent found in .ci-agents/ or the built-in agents directory")
+	})
+
+	it("reads each prompt directory exactly once in a run", async () => {
+		// The selection and the aggregator are both derived from this one read, so no second read can describe a different directory state.
+		const readDirectories: string[] = []
+		const readAgents: AgentReader = async (directory) => {
+			readDirectories.push(directory)
+			if (directory === `${workspaceDirectory}/.ci-agents`) return [makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]
+			return []
+		}
+
+		const result = await runOnLocalDiff(
+			{
+				spawnGit: makeSpawnGitWithDiff(SAMPLE_DIFF),
+				getAgents: createGetAgents(readAgents, workspaceDirectory),
+				fetch: makeFetch("Looks good"),
+				logger: silentLogger,
+				debugWriter: noopDebugWriter,
+				sleep: instantSleep,
+				random: fixedRandom,
+			},
+			makeLocalDiffConfiguration(),
+			"test-model",
+			100_000,
+			workspaceDirectory,
+			IDENTITY_PROFILE,
+		)
+
+		expect(readDirectories).toEqual([`${workspaceDirectory}/.ci-agents`, BUILTIN_AGENTS_DIRECTORY])
+		expect(result).toContain("Looks good")
 	})
 })

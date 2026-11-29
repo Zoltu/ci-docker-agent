@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test"
-import { buildAgentPrompt, selectAllReviewerNames, selectableAgentNames, type PromptMessage } from "../source/agents.mts"
+import { buildAgentPrompt, deriveReviewerRun, resolveAgents, selectableAgentNames, type PromptMessage } from "../source/agents.mts"
 import { makeAgent, makeBaseCommitContext } from "./helpers.mts"
 
 const SAMPLE_DIFF = [
@@ -248,38 +248,75 @@ describe("selectableAgentNames", () => {
 	})
 })
 
-describe("selectAllReviewerNames", () => {
+describe("resolveAgents with 'run all agents'", () => {
 	it("names every user agent in the order the directory listed them", () => {
-		expect(selectAllReviewerNames([makeAgent({ name: "Bug Hunter" }), makeAgent({ name: "Security" })])).toEqual(["Bug Hunter", "Security"])
+		const agents = resolveAgents("run all agents", {
+			userAgents: [makeAgent({ name: "Bug Hunter" }), makeAgent({ name: "Security" })],
+			builtinAgents: [],
+		})
+
+		expect(agents.map(agent => agent.name)).toEqual(["Bug Hunter", "Security"])
 	})
 
 	it("excludes the aggregator, which always runs last", () => {
-		expect(selectAllReviewerNames([makeAgent({ name: "Security" }), makeAgent({ name: "Aggregator" })])).toEqual(["Security"])
+		const agents = resolveAgents("run all agents", {
+			userAgents: [makeAgent({ name: "Security" }), makeAgent({ name: "Aggregator" })],
+			builtinAgents: [],
+		})
+
+		expect(agents.map(agent => agent.name)).toEqual(["Security"])
 	})
 
 	it("excludes the aggregator in any capitalization", () => {
-		expect(selectAllReviewerNames([makeAgent({ name: "aggregator" }), makeAgent({ name: "Security" })])).toEqual(["Security"])
+		const agents = resolveAgents("run all agents", {
+			userAgents: [makeAgent({ name: "aggregator" }), makeAgent({ name: "Security" })],
+			builtinAgents: [],
+		})
+
+		expect(agents.map(agent => agent.name)).toEqual(["Security"])
 	})
 
 	it("rejects two prompt files that differ only by case, because one of them could never run", () => {
 		// Resolution matches a requested name case-insensitively, so a run that accepted both names would review with one prompt where a maintainer wrote two and never learn about it.
-		expect(() => selectAllReviewerNames([makeAgent({ name: "Security" }), makeAgent({ name: "security", prompt: "Lowercase prompt." })])).toThrow('Duplicate agent prompt file names: "Security" and "security"')
+		expect(() => resolveAgents("run all agents", {
+			userAgents: [makeAgent({ name: "Security" }), makeAgent({ name: "security", prompt: "Lowercase prompt." })],
+			builtinAgents: [],
+		})).toThrow('Duplicate agent prompt file names: "Security" and "security"')
 	})
 
 	it("escapes a prompt file name that would forge a line in the duplicate message", () => {
-		expect(() => selectAllReviewerNames([makeAgent({ name: "Evil\u000aFORGED LOG LINE" }), makeAgent({ name: "EVIL\u000aFORGED LOG LINE" })])).toThrow('Duplicate agent prompt file names: "Evil\\u000aFORGED LOG LINE" and "EVIL\\u000aFORGED LOG LINE"')
+		expect(() => resolveAgents("run all agents", {
+			userAgents: [makeAgent({ name: "Evil\u000aFORGED LOG LINE" }), makeAgent({ name: "EVIL\u000aFORGED LOG LINE" })],
+			builtinAgents: [],
+		})).toThrow('Duplicate agent prompt file names: "Evil\\u000aFORGED LOG LINE" and "EVIL\\u000aFORGED LOG LINE"')
 	})
 
 	it("falls back to the built-in Default reviewer when the repository ships no agent prompt", () => {
-		expect(selectAllReviewerNames([])).toEqual(["Default"])
+		const agents = resolveAgents("run all agents", {
+			userAgents: [],
+			builtinAgents: [makeAgent({ name: "Default" }), makeAgent({ name: "Aggregator" })],
+		})
+
+		expect(agents.map(agent => agent.name)).toEqual(["Default"])
 	})
 
 	it("falls back to the built-in Default reviewer when every prompt is the aggregator", () => {
-		expect(selectAllReviewerNames([makeAgent({ name: "Aggregator" })])).toEqual(["Default"])
+		const agents = resolveAgents("run all agents", {
+			userAgents: [makeAgent({ name: "Aggregator" })],
+			builtinAgents: [makeAgent({ name: "Default" }), makeAgent({ name: "Aggregator" })],
+		})
+
+		expect(agents.map(agent => agent.name)).toEqual(["Default"])
 	})
 
 	it("adds no builtin reviewer to a set of user agents", () => {
 		// A builtin reviewer is never part of a run without selectors unless the repository ships no prompt of its own, so counting it would make every full review look partial.
-		expect(selectAllReviewerNames([makeAgent({ name: "Security" })])).toEqual(["Security"])
+		const run = deriveReviewerRun("run all agents", {
+			userAgents: [makeAgent({ name: "Security" })],
+			builtinAgents: [makeAgent({ name: "Default" }), makeAgent({ name: "Architect" })],
+		})
+
+		expect(run.agents.map(agent => agent.name)).toEqual(["Security"])
+		expect(run.coverage).toEqual({ kind: "full", reviewerCount: 1 })
 	})
 })

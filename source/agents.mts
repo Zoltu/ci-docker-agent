@@ -22,13 +22,14 @@ export interface PromptAgents {
 
 export type GetAgents = () => Promise<PromptAgents>
 
+// `deriveReviewerRun` assembles a valid pair, and the coverage claim must describe exactly the agents that ran.
 export interface ReviewerRun {
 	readonly agents: readonly Agent[]
 	readonly coverage: ReviewerCoverage
 }
 
 // Both the aggregator prompt file and the aggregator selector are matched case-insensitively, so an override named `aggregator.md` behaves like the canonical file everywhere.
-export const AGGREGATOR_AGENT_NAME = "Aggregator" as const
+const AGGREGATOR_AGENT_NAME = "Aggregator" as const
 
 const AGGREGATOR_AGENT_NAME_KEY = AGGREGATOR_AGENT_NAME.toLowerCase()
 
@@ -119,7 +120,7 @@ export function selectableAgentNames(promptAgents: PromptAgents): readonly strin
 
 // The reviewers a run with no selector resolves: every user prompt in the order the directory listed them, or the built-in Default when the repository ships none, with the aggregator excluded because it always runs last.
 // The coverage claim compares a run against this same list, so a duplicate prompt name fails here rather than being counted as one reviewer and reported as a full review.
-export function selectAllReviewerNames(userAgents: readonly Agent[]): readonly string[] {
+function selectAllReviewerNames(userAgents: readonly Agent[]): readonly string[] {
 	assertDistinctAgentNames(userAgents)
 
 	const reviewerNames = filterOutAggregator(userAgents).map(agent => agent.name)
@@ -132,7 +133,7 @@ export function selectAllReviewerNames(userAgents: readonly Agent[]): readonly s
 // Names are compared in lowercase because agent selection matches a requested name against the prompt file name case-insensitively, so `security` and `Security` are the same reviewer and comparing them as different would report a full review as narrowed.
 // A partial claim states the union of both sets, because its total answers how many reviewers the pull request could run: a swap of a reference reviewer for an outsider leaves that total above the number that ran, where the bare reference size could equal it and read as complete coverage.
 // The union outgrows the number that ran exactly when a reference reviewer is missing, so the same comparison decides the full and the partial case.
-export function deriveReviewerCoverage(agents: readonly Agent[], referenceReviewerNames: readonly string[]): ReviewerCoverage {
+function deriveReviewerCoverage(agents: readonly Agent[], referenceReviewerNames: readonly string[]): ReviewerCoverage {
 	const ranReviewerNameKeys = new Set(agents.map(agent => agent.name.toLowerCase()))
 	const referenceReviewerNameKeys = new Set(referenceReviewerNames.map(name => name.toLowerCase()))
 	const possibleReviewerCount = new Set([...ranReviewerNameKeys, ...referenceReviewerNameKeys]).size
@@ -185,6 +186,12 @@ export function resolveAgents(requestedNames: AgentNames, promptAgents: PromptAg
 	if (unresolvedNames.length !== 0) throw new Error(`Unresolved agents: ${unresolvedNames.map(name => sanitizeForSingleLine(name)).join(", ")}. Each name must match a markdown file in .ci-agents/ or the built-in agents directory; AGENTS names are matched case-insensitively, without the .md extension.`)
 
 	return agents
+}
+
+// The returned coverage claim describes exactly the agents that ran, and its reference set is the user prompts only because a built-in agent is opt-in.
+export function deriveReviewerRun(requestedNames: AgentNames, promptAgents: PromptAgents): ReviewerRun {
+	const agents = resolveAgents(requestedNames, promptAgents)
+	return { agents, coverage: deriveReviewerCoverage(agents, selectAllReviewerNames(promptAgents.userAgents)) }
 }
 
 export type PromptMessage =
