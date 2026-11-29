@@ -1,6 +1,6 @@
 import type { Fetch, Random, Sleep } from "./agent-loop.mts"
-import type { Agent, GetAgents, ReviewerRun } from "./agents.mts"
-import { deriveReviewerRun, findAggregator, resolveAgents, selectableAgentNames } from "./agents.mts"
+import type { Agent, AgentReader, ReviewerRun } from "./agents.mts"
+import { deriveReviewerRun, findAggregator, getAgents, resolveAgents, selectableAgentNames } from "./agents.mts"
 import { analyze, type AggregatorSubmitResult } from "./ai.mts"
 import { getBaseCommitContext } from "./base-commit.mts"
 import type { LabelTriggerConfiguration, LocalDiffConfiguration, PullRequestConfiguration } from "./configuration.mts"
@@ -38,7 +38,7 @@ interface SubmitPrReviewDependencies {
 
 interface RunOnPullRequestDependencies {
 	spawnGit: SpawnGit
-	getAgents: GetAgents
+	readAgents: AgentReader
 	githubFetch: GitHubFetch
 	fetch: Fetch
 	logger: Logger
@@ -49,7 +49,7 @@ interface RunOnPullRequestDependencies {
 
 interface RunOnLabelTriggerDependencies {
 	spawnGit: SpawnGit
-	getAgents: GetAgents
+	readAgents: AgentReader
 	githubFetch: GitHubFetch
 	fetch: Fetch
 	logger: Logger
@@ -60,7 +60,7 @@ interface RunOnLabelTriggerDependencies {
 
 interface RunOnLocalDiffDependencies {
 	spawnGit: SpawnGit
-	getAgents: GetAgents
+	readAgents: AgentReader
 	fetch: Fetch
 	logger: Logger
 	debugWriter: DebugWriter
@@ -96,15 +96,15 @@ async function submitPrReview(dependencies: SubmitPrReviewDependencies, reviewer
 	dependencies.logger.log("PR review submitted successfully")
 }
 
-export async function runOnPullRequest(dependencies: RunOnPullRequestDependencies, configuration: PullRequestConfiguration, model: string, maxTokens: number, profile: ProviderProfile): Promise<void> {
+export async function runOnPullRequest(dependencies: RunOnPullRequestDependencies, configuration: PullRequestConfiguration, model: string, maxTokens: number, workspaceDirectory: string, profile: ProviderProfile): Promise<void> {
 	const metadata = await fetchPullRequestMetadata(dependencies, configuration.github)
-	const promptAgents = await dependencies.getAgents()
+	const promptAgents = await getAgents(dependencies.readAgents, workspaceDirectory)
 	const reviewerRun = deriveReviewerRun(configuration.agents, promptAgents)
 	const aggregator = findAggregator(promptAgents)
 	await submitPrReview(dependencies, reviewerRun, aggregator, metadata.baseSha, configuration.github, model, maxTokens, profile)
 }
 
-export async function runOnLabelTrigger(dependencies: RunOnLabelTriggerDependencies, configuration: LabelTriggerConfiguration, model: string, maxTokens: number, profile: ProviderProfile): Promise<void> {
+export async function runOnLabelTrigger(dependencies: RunOnLabelTriggerDependencies, configuration: LabelTriggerConfiguration, model: string, maxTokens: number, workspaceDirectory: string, profile: ProviderProfile): Promise<void> {
 	const metadata = await fetchPullRequestMetadata(dependencies, configuration.github)
 
 	// The guard has no listed spelling to name because none matched, so the message echoes the configured `TRIGGER_LABEL`, a value configuration already accepted as matching `Review Start` ignoring case.
@@ -119,22 +119,21 @@ export async function runOnLabelTrigger(dependencies: RunOnLabelTriggerDependenc
 	}
 
 	// The labels the pull request carried are the selection input even though they are now gone, so the selection is made from the metadata read before removal.
-	const promptAgents = await dependencies.getAgents()
+	const promptAgents = await getAgents(dependencies.readAgents, workspaceDirectory)
 	const requestedNames = selectAgentNamesFromLabels(metadata.labelNames, selectableAgentNames(promptAgents))
 	const reviewerRun = deriveReviewerRun(requestedNames, promptAgents)
 	const aggregator = findAggregator(promptAgents)
 	await submitPrReview(dependencies, reviewerRun, aggregator, metadata.baseSha, configuration.github, model, maxTokens, profile)
 }
 
-// workspaceDirectory is advisory and only appears in diagnostics.
-// The working directory is captured where the git spawner is created, so a misaligned argument here surfaces as a misleading message instead of a read from the wrong directory.
+// The git working directory is captured where the spawner is created, so a misaligned workspaceDirectory argument surfaces in the diagnostics it feeds and the prompt directory it derives rather than in the diff.
 export async function runOnLocalDiff(dependencies: RunOnLocalDiffDependencies, configuration: LocalDiffConfiguration, model: string, maxTokens: number, workspaceDirectory: string, profile: ProviderProfile): Promise<string> {
 	await validateGitEnvironment(dependencies, configuration.baseCommit, configuration.headCommit, workspaceDirectory)
 
 	const diffText = await generateLocalDiff(dependencies, configuration.baseCommit, configuration.headCommit)
 
 	// Selection and the aggregator are resolved before the empty-diff return, so an invalid `AGENTS` value or a missing aggregator prompt fails a run with nothing to diff.
-	const promptAgents = await dependencies.getAgents()
+	const promptAgents = await getAgents(dependencies.readAgents, workspaceDirectory)
 	const aggregator = findAggregator(promptAgents)
 	const agents = resolveAgents(configuration.agents, promptAgents)
 

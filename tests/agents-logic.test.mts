@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test"
-import { buildAgentPrompt, createGetAgents, deriveReviewerRun, findAggregator, resolveAgents, selectableAgentNames, type Agent, type AgentReader, type PromptAgents, type PromptMessage } from "../source/agents.mts"
+import { buildAgentPrompt, deriveReviewerRun, findAggregator, getAgents, resolveAgents, selectableAgentNames, type Agent, type AgentReader, type PromptAgents, type PromptMessage } from "../source/agents.mts"
 import { selectAgentNamesFromLabels } from "../source/labels.mts"
 import { BUILTIN_AGENTS_DIRECTORY } from "../source/paths.mts"
 import { makeAgent, makeBaseCommitContext } from "./helpers.mts"
@@ -587,7 +587,7 @@ describe("getAgents", () => {
 			[BUILTIN_AGENTS_DIRECTORY, [{ name: "Default", prompt: "Default prompt" }]],
 		]))
 
-		const promptAgents = await createGetAgents(readAgents, workspaceDirectory)()
+		const promptAgents = await getAgents(readAgents, workspaceDirectory)
 
 		expect(promptAgents).toEqual({
 			userAgents: [{ name: "Security", prompt: "Security prompt" }],
@@ -602,7 +602,7 @@ describe("getAgents", () => {
 			[BUILTIN_AGENTS_DIRECTORY, []],
 		]), readDirectories)
 
-		await createGetAgents(readAgents, workspaceDirectory)()
+		await getAgents(readAgents, workspaceDirectory)
 
 		expect(readDirectories).toEqual([`${workspaceDirectory}/.ci-agents`, BUILTIN_AGENTS_DIRECTORY])
 	})

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "bun:test"
 import { runOnLabelTrigger, runOnPullRequest, runOnLocalDiff } from "../source/orchestrator.mts"
-import { createGetAgents, type Agent, type AgentReader, type GetAgents } from "../source/agents.mts"
+import type { Agent, AgentReader } from "../source/agents.mts"
 import { BUILTIN_AGENTS_DIRECTORY } from "../source/paths.mts"
 import { REVIEW_START_LABEL } from "../source/labels.mts"
 import { IDENTITY_PROFILE } from "../source/provider-profiles.mts"
@@ -31,10 +31,6 @@ function makeReadAgents(userAgents: Agent[], builtinAgents: Agent[] = []): Agent
 		if (directory === BUILTIN_AGENTS_DIRECTORY) return builtinAgents
 		throw new Error(`Unexpected readAgents directory: ${directory}`)
 	}
-}
-
-function makeGetAgents(userAgents: Agent[], builtinAgents: Agent[] = []): GetAgents {
-	return createGetAgents(makeReadAgents(userAgents, builtinAgents), workspaceDirectory)
 }
 
 function makeFetch(body: string, capturedBodies?: string[]): Fetch {
@@ -147,7 +143,7 @@ describe("runOnPullRequest", () => {
 		await runOnPullRequest(
 			{
 				spawnGit: makeSpawnGitOk(),
-				getAgents: makeGetAgents([], shippedBuiltinAgents),
+				readAgents: makeReadAgents([], shippedBuiltinAgents),
 				githubFetch,
 				fetch: makeFetch(""),
 				logger: silentLogger,
@@ -158,6 +154,7 @@ describe("runOnPullRequest", () => {
 			makePullRequestConfiguration(),
 			"test-model",
 			100_000,
+			workspaceDirectory,
 			IDENTITY_PROFILE,
 		)
 
@@ -170,7 +167,7 @@ describe("runOnPullRequest", () => {
 		await runOnPullRequest(
 			{
 				spawnGit: makeSpawnGitOk(),
-				getAgents: makeGetAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
+				readAgents: makeReadAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
 				githubFetch,
 				fetch: makeFetch("Great work"),
 				logger: silentLogger,
@@ -181,6 +178,7 @@ describe("runOnPullRequest", () => {
 			makePullRequestConfiguration(),
 			"test-model",
 			100_000,
+			workspaceDirectory,
 			IDENTITY_PROFILE,
 		)
 
@@ -196,7 +194,7 @@ describe("runOnPullRequest", () => {
 		await runOnPullRequest(
 			{
 				spawnGit: makeSpawnGitOk(),
-				getAgents: makeGetAgents([], shippedBuiltinAgents),
+				readAgents: makeReadAgents([], shippedBuiltinAgents),
 				githubFetch,
 				fetch: makeFetch("Great work"),
 				logger: silentLogger,
@@ -207,6 +205,7 @@ describe("runOnPullRequest", () => {
 			makePullRequestConfiguration(),
 			"test-model",
 			100_000,
+			workspaceDirectory,
 			IDENTITY_PROFILE,
 		)
 
@@ -227,7 +226,7 @@ describe("runOnPullRequest", () => {
 		await runOnPullRequest(
 			{
 				spawnGit: makeSpawnGitOk(),
-				getAgents: makeGetAgents(userAgents),
+				readAgents: makeReadAgents(userAgents),
 				githubFetch,
 				fetch: makeFetch("Great work"),
 				logger: silentLogger,
@@ -238,6 +237,7 @@ describe("runOnPullRequest", () => {
 			makePullRequestConfiguration({ agents: ["Security"] }),
 			"test-model",
 			100_000,
+			workspaceDirectory,
 			IDENTITY_PROFILE,
 		)
 
@@ -252,7 +252,7 @@ describe("runOnPullRequest", () => {
 		await runOnPullRequest(
 			{
 				spawnGit: makeSpawnGitOk(),
-				getAgents: makeGetAgents([{ name: "Security", prompt: "Security prompt." }, { name: "Aggregator", prompt: "Aggregate." }], builtinAgents),
+				readAgents: makeReadAgents([{ name: "Security", prompt: "Security prompt." }, { name: "Aggregator", prompt: "Aggregate." }], builtinAgents),
 				githubFetch,
 				fetch: makeFetch("Great work"),
 				logger: silentLogger,
@@ -263,6 +263,7 @@ describe("runOnPullRequest", () => {
 			makePullRequestConfiguration({ agents: ["Security", "Default"] }),
 			"test-model",
 			100_000,
+			workspaceDirectory,
 			IDENTITY_PROFILE,
 		)
 
@@ -277,7 +278,7 @@ describe("runOnPullRequest", () => {
 		await runOnPullRequest(
 			{
 				spawnGit: makeSpawnGitOk(),
-				getAgents: makeGetAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
+				readAgents: makeReadAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
 				githubFetch,
 				fetch: makeFetch("Great work"),
 				logger: silentLogger,
@@ -288,6 +289,7 @@ describe("runOnPullRequest", () => {
 			makePullRequestConfiguration(),
 			"test-model",
 			100_000,
+			workspaceDirectory,
 			IDENTITY_PROFILE,
 		)
 
@@ -308,7 +310,7 @@ describe("runOnPullRequest", () => {
 		await runOnPullRequest(
 			{
 				spawnGit: makeSpawnGitOk(),
-				getAgents: makeGetAgents(userAgents),
+				readAgents: makeReadAgents(userAgents),
 				githubFetch,
 				fetch: makeFetch("Great work", capturedBodies),
 				logger: silentLogger,
@@ -319,6 +321,7 @@ describe("runOnPullRequest", () => {
 			makePullRequestConfiguration(),
 			"test-model",
 			100_000,
+			workspaceDirectory,
 			IDENTITY_PROFILE,
 		)
 
@@ -337,7 +340,7 @@ describe("runOnPullRequest", () => {
 		await runOnPullRequest(
 			{
 				spawnGit: makeSpawnGitOk(),
-				getAgents: makeGetAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
+				readAgents: makeReadAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
 				githubFetch,
 				fetch: makeFetch("Great work", capturedBodies),
 				logger: silentLogger,
@@ -348,6 +351,7 @@ describe("runOnPullRequest", () => {
 			makePullRequestConfiguration(),
 			"test-model",
 			250_000,
+			workspaceDirectory,
 			IDENTITY_PROFILE,
 		)
 
@@ -360,7 +364,7 @@ describe("runOnPullRequest", () => {
 		await expect(runOnPullRequest(
 			{
 				spawnGit: makeSpawnGitOk(),
-				getAgents: makeGetAgents([], shippedBuiltinAgents),
+				readAgents: makeReadAgents([], shippedBuiltinAgents),
 				githubFetch: makeGithubFetch({ diffError: new Error("API error") }).githubFetch,
 				fetch: makeFetch(""),
 				logger: silentLogger,
@@ -371,6 +375,7 @@ describe("runOnPullRequest", () => {
 			makePullRequestConfiguration(),
 			"test-model",
 			100_000,
+			workspaceDirectory,
 			IDENTITY_PROFILE,
 		)).rejects.toThrow("API error")
 	})
@@ -380,7 +385,7 @@ describe("runOnPullRequest", () => {
 		await expect(runOnPullRequest(
 			{
 				spawnGit: makeSpawnGitOk(),
-				getAgents: makeGetAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
+				readAgents: makeReadAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
 				githubFetch: makeGithubFetch({ diffText: SAMPLE_DIFF, submitResponses: [{ status: 500, body: "rate limited\nFORGED LOG LINE" }] }).githubFetch,
 				fetch: makeFetch("Good work"),
 				logger: silentLogger,
@@ -391,6 +396,7 @@ describe("runOnPullRequest", () => {
 			makePullRequestConfiguration(),
 			"test-model",
 			100_000,
+			workspaceDirectory,
 			IDENTITY_PROFILE,
 		)).rejects.toThrow(/^Failed to submit review: 500 rate limited\\u000aFORGED LOG LINE$/)
 	})
@@ -427,7 +433,7 @@ describe("runOnPullRequest", () => {
 		await runOnPullRequest(
 			{
 				spawnGit: makeSpawnGitOk(),
-				getAgents: makeGetAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
+				readAgents: makeReadAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
 				githubFetch,
 				fetch,
 				logger: silentLogger,
@@ -438,6 +444,7 @@ describe("runOnPullRequest", () => {
 			makePullRequestConfiguration(),
 			"test-model",
 			100_000,
+			workspaceDirectory,
 			IDENTITY_PROFILE,
 		)
 
@@ -463,7 +470,7 @@ describe("runOnPullRequest", () => {
 			await expect(runOnPullRequest(
 				{
 					spawnGit: makeSpawnGitOk(),
-					getAgents: makeGetAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
+					readAgents: makeReadAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
 					githubFetch,
 					fetch: makeFetch("Good work"),
 					logger: silentLogger,
@@ -474,6 +481,7 @@ describe("runOnPullRequest", () => {
 				makePullRequestConfiguration(),
 				"test-model",
 				100_000,
+				workspaceDirectory,
 				IDENTITY_PROFILE,
 			)).rejects.toThrow()
 
@@ -501,7 +509,7 @@ describe("runOnPullRequest", () => {
 		await expect(runOnPullRequest(
 			{
 				spawnGit: makeSpawnGitOk(),
-				getAgents: makeGetAgents(userAgents),
+				readAgents: makeReadAgents(userAgents),
 				githubFetch,
 				fetch,
 				logger: silentLogger,
@@ -512,6 +520,7 @@ describe("runOnPullRequest", () => {
 			makePullRequestConfiguration(),
 			"test-model",
 			100_000,
+			workspaceDirectory,
 			IDENTITY_PROFILE,
 		)).rejects.toThrow("Security reviewer failed")
 
@@ -534,7 +543,7 @@ describe("runOnPullRequest", () => {
 		await runOnPullRequest(
 			{
 				spawnGit: makeSpawnGitOk(),
-				getAgents: createGetAgents(readAgents, workspaceDirectory),
+				readAgents,
 				githubFetch,
 				fetch: makeFetch("Great work"),
 				logger: silentLogger,
@@ -545,6 +554,7 @@ describe("runOnPullRequest", () => {
 			makePullRequestConfiguration(),
 			"test-model",
 			100_000,
+			workspaceDirectory,
 			IDENTITY_PROFILE,
 		)
 
@@ -558,7 +568,7 @@ describe("runOnPullRequest", () => {
 		await expect(runOnPullRequest(
 			{
 				spawnGit: makeSpawnGitOk(),
-				getAgents: makeGetAgents([makeAgent()]),
+				readAgents: makeReadAgents([makeAgent()]),
 				githubFetch,
 				fetch: makeFetch(""),
 				logger: silentLogger,
@@ -569,6 +579,7 @@ describe("runOnPullRequest", () => {
 			makePullRequestConfiguration(),
 			"test-model",
 			100_000,
+			workspaceDirectory,
 			IDENTITY_PROFILE,
 		)).rejects.toThrow("No aggregator agent found in .ci-agents/ or the built-in agents directory")
 
@@ -600,7 +611,7 @@ describe("runOnLabelTrigger", () => {
 			await runOnLabelTrigger(
 				{
 					spawnGit: makeSpawnGitOk(),
-					getAgents: makeGetAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
+					readAgents: makeReadAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
 					githubFetch,
 					fetch,
 					logger: silentLogger,
@@ -611,6 +622,7 @@ describe("runOnLabelTrigger", () => {
 				makeLabelTriggerConfiguration(),
 				"test-model",
 				100_000,
+				workspaceDirectory,
 				IDENTITY_PROFILE,
 			)
 
@@ -628,7 +640,7 @@ describe("runOnLabelTrigger", () => {
 			await runOnLabelTrigger(
 				{
 					spawnGit: makeSpawnGitOk(),
-					getAgents: makeGetAgents(namedAgents),
+					readAgents: makeReadAgents(namedAgents),
 					githubFetch,
 					fetch: makeFetch("Good work"),
 					logger: silentLogger,
@@ -639,6 +651,7 @@ describe("runOnLabelTrigger", () => {
 				makeLabelTriggerConfiguration({ triggerLabel: "REVIEW START" }),
 				"test-model",
 				100_000,
+				workspaceDirectory,
 				IDENTITY_PROFILE,
 			)
 
@@ -659,7 +672,7 @@ describe("runOnLabelTrigger", () => {
 			await runOnLabelTrigger(
 				{
 					spawnGit: makeSpawnGitOk(),
-					getAgents: makeGetAgents(namedAgents),
+					readAgents: makeReadAgents(namedAgents),
 					githubFetch,
 					fetch,
 					logger: silentLogger,
@@ -670,6 +683,7 @@ describe("runOnLabelTrigger", () => {
 				makeLabelTriggerConfiguration(),
 				"test-model",
 				100_000,
+				workspaceDirectory,
 				IDENTITY_PROFILE,
 			)
 
@@ -696,7 +710,7 @@ describe("runOnLabelTrigger", () => {
 			await runOnLabelTrigger(
 				{
 					spawnGit: makeSpawnGitOk(),
-					getAgents: makeGetAgents(userAgents),
+					readAgents: makeReadAgents(userAgents),
 					githubFetch,
 					fetch: makeFetch("Good work"),
 					logger,
@@ -707,6 +721,7 @@ describe("runOnLabelTrigger", () => {
 				makeLabelTriggerConfiguration(),
 				"test-model",
 				100_000,
+				workspaceDirectory,
 				IDENTITY_PROFILE,
 			)
 
@@ -727,7 +742,7 @@ describe("runOnLabelTrigger", () => {
 			await runOnLabelTrigger(
 				{
 					spawnGit: makeSpawnGitOk(),
-					getAgents: makeGetAgents(namedAgents),
+					readAgents: makeReadAgents(namedAgents),
 					githubFetch,
 					fetch: makeFetch("Good work", capturedBodies),
 					logger: silentLogger,
@@ -738,6 +753,7 @@ describe("runOnLabelTrigger", () => {
 				makeLabelTriggerConfiguration(),
 				"test-model",
 				100_000,
+				workspaceDirectory,
 				IDENTITY_PROFILE,
 			)
 
@@ -759,7 +775,7 @@ describe("runOnLabelTrigger", () => {
 			await runOnLabelTrigger(
 				{
 					spawnGit: makeSpawnGitOk(),
-					getAgents: makeGetAgents(namedAgents),
+					readAgents: makeReadAgents(namedAgents),
 					githubFetch,
 					fetch: makeFetch("Good work", capturedBodies),
 					logger: silentLogger,
@@ -770,6 +786,7 @@ describe("runOnLabelTrigger", () => {
 				makeLabelTriggerConfiguration(),
 				"test-model",
 				100_000,
+				workspaceDirectory,
 				IDENTITY_PROFILE,
 			)
 
@@ -789,7 +806,7 @@ describe("runOnLabelTrigger", () => {
 			await runOnLabelTrigger(
 				{
 					spawnGit: makeSpawnGitOk(),
-					getAgents: makeGetAgents([], shippedBuiltinAgents),
+					readAgents: makeReadAgents([], shippedBuiltinAgents),
 					githubFetch,
 					fetch: makeFetch("Good work", capturedBodies),
 					logger: silentLogger,
@@ -800,6 +817,7 @@ describe("runOnLabelTrigger", () => {
 				makeLabelTriggerConfiguration(),
 				"test-model",
 				100_000,
+				workspaceDirectory,
 				IDENTITY_PROFILE,
 			)
 
@@ -818,7 +836,7 @@ describe("runOnLabelTrigger", () => {
 			await runOnLabelTrigger(
 				{
 					spawnGit: makeSpawnGitOk(),
-					getAgents: makeGetAgents(namedAgents),
+					readAgents: makeReadAgents(namedAgents),
 					githubFetch,
 					fetch: makeFetch("Good work"),
 					logger: silentLogger,
@@ -829,6 +847,7 @@ describe("runOnLabelTrigger", () => {
 				makeLabelTriggerConfiguration(),
 				"test-model",
 				100_000,
+				workspaceDirectory,
 				IDENTITY_PROFILE,
 			)
 
@@ -844,7 +863,7 @@ describe("runOnLabelTrigger", () => {
 			await runOnLabelTrigger(
 				{
 					spawnGit: makeSpawnGitOk(),
-					getAgents: makeGetAgents(namedAgents, shippedBuiltinAgents),
+					readAgents: makeReadAgents(namedAgents, shippedBuiltinAgents),
 					githubFetch,
 					fetch: makeFetch("Good work"),
 					logger: silentLogger,
@@ -855,6 +874,7 @@ describe("runOnLabelTrigger", () => {
 				makeLabelTriggerConfiguration(),
 				"test-model",
 				100_000,
+				workspaceDirectory,
 				IDENTITY_PROFILE,
 			)
 
@@ -870,7 +890,7 @@ describe("runOnLabelTrigger", () => {
 			await runOnLabelTrigger(
 				{
 					spawnGit: makeSpawnGitOk(),
-					getAgents: makeGetAgents(namedAgents, builtinOnlyAgents),
+					readAgents: makeReadAgents(namedAgents, builtinOnlyAgents),
 					githubFetch,
 					fetch: makeFetch("Good work"),
 					logger: silentLogger,
@@ -881,6 +901,7 @@ describe("runOnLabelTrigger", () => {
 				makeLabelTriggerConfiguration(),
 				"test-model",
 				100_000,
+				workspaceDirectory,
 				IDENTITY_PROFILE,
 			)
 
@@ -896,7 +917,7 @@ describe("runOnLabelTrigger", () => {
 			await runOnLabelTrigger(
 				{
 					spawnGit: makeSpawnGitOk(),
-					getAgents: makeGetAgents(namedAgents, builtinOnlyAgents),
+					readAgents: makeReadAgents(namedAgents, builtinOnlyAgents),
 					githubFetch,
 					fetch: makeFetch("Good work"),
 					logger: silentLogger,
@@ -907,6 +928,7 @@ describe("runOnLabelTrigger", () => {
 				makeLabelTriggerConfiguration(),
 				"test-model",
 				100_000,
+				workspaceDirectory,
 				IDENTITY_PROFILE,
 			)
 
@@ -923,7 +945,7 @@ describe("runOnLabelTrigger", () => {
 			await runOnLabelTrigger(
 				{
 					spawnGit: makeSpawnGitOk(),
-					getAgents: makeGetAgents(namedAgents),
+					readAgents: makeReadAgents(namedAgents),
 					githubFetch,
 					fetch: makeFetch("Good work", capturedBodies),
 					logger: silentLogger,
@@ -934,6 +956,7 @@ describe("runOnLabelTrigger", () => {
 				makeLabelTriggerConfiguration(),
 				"test-model",
 				100_000,
+				workspaceDirectory,
 				IDENTITY_PROFILE,
 			)
 
@@ -950,7 +973,7 @@ describe("runOnLabelTrigger", () => {
 			await runOnLabelTrigger(
 				{
 					spawnGit: makeSpawnGitOk(),
-					getAgents: makeGetAgents(namedAgents, builtinOnlyAgents),
+					readAgents: makeReadAgents(namedAgents, builtinOnlyAgents),
 					githubFetch,
 					fetch: makeFetch("Good work", capturedBodies),
 					logger: silentLogger,
@@ -961,6 +984,7 @@ describe("runOnLabelTrigger", () => {
 				makeLabelTriggerConfiguration(),
 				"test-model",
 				100_000,
+				workspaceDirectory,
 				IDENTITY_PROFILE,
 			)
 
@@ -985,7 +1009,7 @@ describe("runOnLabelTrigger", () => {
 			await runOnLabelTrigger(
 				{
 					spawnGit: makeSpawnGitOk(),
-					getAgents: createGetAgents(readAgents, workspaceDirectory),
+					readAgents,
 					githubFetch,
 					fetch: makeFetch("Good work"),
 					logger: silentLogger,
@@ -996,6 +1020,7 @@ describe("runOnLabelTrigger", () => {
 				makeLabelTriggerConfiguration(),
 				"test-model",
 				100_000,
+				workspaceDirectory,
 				IDENTITY_PROFILE,
 			)
 
@@ -1011,7 +1036,7 @@ describe("runOnLabelTrigger", () => {
 			await expect(runOnLabelTrigger(
 				{
 					spawnGit: makeSpawnGitOk(),
-					getAgents: makeGetAgents(namedAgents),
+					readAgents: makeReadAgents(namedAgents),
 					githubFetch,
 					fetch: makeFetch("Good work"),
 					logger: silentLogger,
@@ -1022,6 +1047,7 @@ describe("runOnLabelTrigger", () => {
 				makeLabelTriggerConfiguration(),
 				"test-model",
 				100_000,
+				workspaceDirectory,
 				IDENTITY_PROFILE,
 			)).rejects.toThrow(`Invalid PR labels: "${REVIEW_START_LABEL}" is missing from pull request #42`)
 
@@ -1036,7 +1062,7 @@ describe("runOnLabelTrigger", () => {
 			await expect(runOnLabelTrigger(
 				{
 					spawnGit: makeSpawnGitOk(),
-					getAgents: makeGetAgents(namedAgents),
+					readAgents: makeReadAgents(namedAgents),
 					githubFetch,
 					fetch: makeFetch("Good work"),
 					logger: silentLogger,
@@ -1047,6 +1073,7 @@ describe("runOnLabelTrigger", () => {
 				makeLabelTriggerConfiguration({ triggerLabel: "review start" }),
 				"test-model",
 				100_000,
+				workspaceDirectory,
 				IDENTITY_PROFILE,
 			)).rejects.toThrow(`Invalid PR labels: "review start" is missing from pull request #42`)
 
@@ -1060,7 +1087,7 @@ describe("runOnLabelTrigger", () => {
 			await expect(runOnLabelTrigger(
 				{
 					spawnGit: makeSpawnGitOk(),
-					getAgents: makeGetAgents(namedAgents),
+					readAgents: makeReadAgents(namedAgents),
 					githubFetch,
 					fetch: makeFetch("Good work"),
 					logger: silentLogger,
@@ -1071,6 +1098,7 @@ describe("runOnLabelTrigger", () => {
 				makeLabelTriggerConfiguration(),
 				"test-model",
 				100_000,
+				workspaceDirectory,
 				IDENTITY_PROFILE,
 			)).rejects.toThrow(`Failed to remove label "${REVIEW_START_LABEL}": 403 Error`)
 
@@ -1086,7 +1114,7 @@ describe("runOnLabelTrigger", () => {
 			await expect(runOnLabelTrigger(
 				{
 					spawnGit: makeSpawnGitOk(),
-					getAgents: makeGetAgents(namedAgents),
+					readAgents: makeReadAgents(namedAgents),
 					githubFetch,
 					fetch: makeFetch("Good work", capturedBodies),
 					logger: silentLogger,
@@ -1097,6 +1125,7 @@ describe("runOnLabelTrigger", () => {
 				makeLabelTriggerConfiguration(),
 				"test-model",
 				100_000,
+				workspaceDirectory,
 				IDENTITY_PROFILE,
 			)).rejects.toThrow(`Invalid selector label "Reviewer - Nope": it names no available agent, and a label's agent name is matched case-sensitively. Available agents: Bug Hunter, Security.`)
 
@@ -1112,7 +1141,7 @@ describe("runOnLabelTrigger", () => {
 			await expect(runOnLabelTrigger(
 				{
 					spawnGit: makeSpawnGitOk(),
-					getAgents: makeGetAgents(namedAgents),
+					readAgents: makeReadAgents(namedAgents),
 					githubFetch,
 					fetch: makeFetch("Good work"),
 					logger: silentLogger,
@@ -1123,6 +1152,7 @@ describe("runOnLabelTrigger", () => {
 				makeLabelTriggerConfiguration(),
 				"test-model",
 				100_000,
+				workspaceDirectory,
 				IDENTITY_PROFILE,
 			)).rejects.toThrow(`"Reviewer - Aggregator" is a configuration error`)
 
@@ -1136,7 +1166,7 @@ describe("runOnLabelTrigger", () => {
 			await expect(runOnLabelTrigger(
 				{
 					spawnGit: makeSpawnGitOk(),
-					getAgents: makeGetAgents(namedAgents),
+					readAgents: makeReadAgents(namedAgents),
 					githubFetch,
 					fetch: makeFetch("Good work"),
 					logger: silentLogger,
@@ -1147,6 +1177,7 @@ describe("runOnLabelTrigger", () => {
 				makeLabelTriggerConfiguration(),
 				"test-model",
 				100_000,
+				workspaceDirectory,
 				IDENTITY_PROFILE,
 			)).rejects.toThrow(`Invalid selector label "Reviewer - All": it names no available agent`)
 
@@ -1166,7 +1197,7 @@ describe("runOnLabelTrigger", () => {
 			await expect(runOnLabelTrigger(
 				{
 					spawnGit: makeSpawnGitOk(),
-					getAgents: makeGetAgents(collidingAgents),
+					readAgents: makeReadAgents(collidingAgents),
 					githubFetch,
 					fetch: makeFetch("Good work"),
 					logger: silentLogger,
@@ -1177,6 +1208,7 @@ describe("runOnLabelTrigger", () => {
 				makeLabelTriggerConfiguration(),
 				"test-model",
 				100_000,
+				workspaceDirectory,
 				IDENTITY_PROFILE,
 			)).rejects.toThrow('Duplicate agent prompt file names: "Security" and "security"')
 
@@ -1193,7 +1225,7 @@ describe("runOnLabelTrigger", () => {
 				await expect(runOnLabelTrigger(
 					{
 						spawnGit: makeSpawnGitOk(),
-						getAgents: makeGetAgents(namedAgents),
+						readAgents: makeReadAgents(namedAgents),
 						githubFetch,
 						fetch: makeFetch("Good work"),
 						logger: silentLogger,
@@ -1204,6 +1236,7 @@ describe("runOnLabelTrigger", () => {
 					makeLabelTriggerConfiguration(),
 					"test-model",
 					100_000,
+					workspaceDirectory,
 					IDENTITY_PROFILE,
 				)).rejects.toThrow(`Invalid selector label "${nearMissLabelName}": a selector label must be spelled "Reviewer - <Name>"`)
 
@@ -1221,7 +1254,7 @@ describe("runOnLabelTrigger", () => {
 			await expect(runOnLabelTrigger(
 				{
 					spawnGit: makeSpawnGitOk(),
-					getAgents: makeGetAgents([makeAgent()]),
+					readAgents: makeReadAgents([makeAgent()]),
 					githubFetch,
 					fetch: makeFetch(""),
 					logger,
@@ -1232,12 +1265,42 @@ describe("runOnLabelTrigger", () => {
 				makeLabelTriggerConfiguration(),
 				"test-model",
 				100_000,
+				workspaceDirectory,
 				IDENTITY_PROFILE,
 			)).rejects.toThrow("No aggregator agent found in .ci-agents/ or the built-in agents directory")
 
 			// The trigger label is gone before the prompt directories are read, so the run is retryable by adding that one label back.
 			expect(deletedLabelNames(deletedLabelUrls())).toEqual([REVIEW_START_LABEL])
 			expect(logLines).not.toContain("No files changed, nothing to review")
+			expect(submitCallCount()).toBe(0)
+		})
+
+		it("leaves the trigger label and its selector labels removed when reading the prompt directories fails", async () => {
+			const { githubFetch, deletedLabelUrls, submitCallCount } = makeGithubFetch({ diffText: SAMPLE_DIFF, labelNames: [REVIEW_START_LABEL, "Reviewer - Security"] })
+			const readAgents: AgentReader = async () => {
+				throw new Error("prompt directory unreadable")
+			}
+
+			await expect(runOnLabelTrigger(
+				{
+					spawnGit: makeSpawnGitOk(),
+					readAgents,
+					githubFetch,
+					fetch: makeFetch("Good work"),
+					logger: silentLogger,
+					debugWriter: noopDebugWriter,
+					sleep: instantSleep,
+					random: fixedRandom,
+				},
+				makeLabelTriggerConfiguration(),
+				"test-model",
+				100_000,
+				workspaceDirectory,
+				IDENTITY_PROFILE,
+			)).rejects.toThrow("prompt directory unreadable")
+
+			// The labels are removed before the prompt directories are read, so a failed read leaves them off and the run is retryable by adding the trigger label back.
+			expect(deletedLabelNames(deletedLabelUrls())).toEqual([REVIEW_START_LABEL, "Reviewer - Security"])
 			expect(submitCallCount()).toBe(0)
 		})
 	})
@@ -1248,7 +1311,7 @@ describe("runOnLocalDiff", () => {
 		const result = await runOnLocalDiff(
 			{
 				spawnGit: makeSpawnGitOk(),
-				getAgents: makeGetAgents([], shippedBuiltinAgents),
+				readAgents: makeReadAgents([], shippedBuiltinAgents),
 				fetch: makeFetch(""),
 				logger: silentLogger,
 				debugWriter: noopDebugWriter,
@@ -1269,7 +1332,7 @@ describe("runOnLocalDiff", () => {
 		const result = await runOnLocalDiff(
 			{
 				spawnGit: makeSpawnGitWithDiff(SAMPLE_DIFF),
-				getAgents: makeGetAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
+				readAgents: makeReadAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
 				fetch: makeFetch("Looks good"),
 				logger: silentLogger,
 				debugWriter: noopDebugWriter,
@@ -1291,7 +1354,7 @@ describe("runOnLocalDiff", () => {
 		const result = await runOnLocalDiff(
 			{
 				spawnGit: makeSpawnGitWithDiff(SAMPLE_DIFF),
-				getAgents: makeGetAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
+				readAgents: makeReadAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
 				fetch: makeFetch("Looks good", capturedBodies),
 				logger: silentLogger,
 				debugWriter: noopDebugWriter,
@@ -1321,7 +1384,7 @@ describe("runOnLocalDiff", () => {
 		await expect(runOnLocalDiff(
 			{
 				spawnGit,
-				getAgents: makeGetAgents([]),
+				readAgents: makeReadAgents([]),
 				fetch: makeFetch(""),
 				logger: silentLogger,
 				debugWriter: noopDebugWriter,
@@ -1346,7 +1409,7 @@ describe("runOnLocalDiff", () => {
 		await expect(runOnLocalDiff(
 			{
 				spawnGit,
-				getAgents: makeGetAgents([]),
+				readAgents: makeReadAgents([]),
 				fetch: makeFetch(""),
 				logger: silentLogger,
 				debugWriter: noopDebugWriter,
@@ -1383,7 +1446,7 @@ describe("runOnLocalDiff", () => {
 		const result = await runOnLocalDiff(
 			{
 				spawnGit: makeSpawnGitWithDiff(SAMPLE_DIFF),
-				getAgents: makeGetAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
+				readAgents: makeReadAgents([makeAgent(), { name: "Aggregator", prompt: "Aggregate." }]),
 				fetch,
 				logger: silentLogger,
 				debugWriter: noopDebugWriter,
@@ -1412,7 +1475,7 @@ describe("runOnLocalDiff", () => {
 		const result = await runOnLocalDiff(
 			{
 				spawnGit: makeSpawnGitWithDiff(SAMPLE_DIFF),
-				getAgents: createGetAgents(readAgents, workspaceDirectory),
+				readAgents,
 				fetch: makeFetch("Looks good"),
 				logger: silentLogger,
 				debugWriter: noopDebugWriter,
@@ -1434,7 +1497,7 @@ describe("runOnLocalDiff", () => {
 		await expect(runOnLocalDiff(
 			{
 				spawnGit: makeSpawnGitOk(),
-				getAgents: makeGetAgents([]),
+				readAgents: makeReadAgents([]),
 				fetch: makeFetch(""),
 				logger: silentLogger,
 				debugWriter: noopDebugWriter,
@@ -1453,7 +1516,7 @@ describe("runOnLocalDiff", () => {
 		await expect(runOnLocalDiff(
 			{
 				spawnGit: makeSpawnGitOk(),
-				getAgents: makeGetAgents([{ name: "Aggregator", prompt: "Aggregate." }]),
+				readAgents: makeReadAgents([{ name: "Aggregator", prompt: "Aggregate." }]),
 				fetch: makeFetch(""),
 				logger: silentLogger,
 				debugWriter: noopDebugWriter,

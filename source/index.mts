@@ -1,4 +1,4 @@
-import { createGetAgents, createReadAgentsFromDisk } from "./agents.mts"
+import { createReadAgentsFromDisk } from "./agents.mts"
 import { createFetch, createHttpFetch, createNow, createRandom, createSleep, parseAiConfiguration } from "./ai.mts"
 import { getConfiguration } from "./configuration.mts"
 import { createDebugWriter } from "./debug.mts"
@@ -17,7 +17,6 @@ async function main(): Promise<void> {
 	const logger = createLogger()
 	const debugWriter = await createDebugWriter(DEBUG_DIRECTORY)
 	const readAgents = createReadAgentsFromDisk()
-	const getAgents = createGetAgents(readAgents, workspaceDirectory)
 	const spawnGit = createSpawnGit(workspaceDirectory)
 	const aiConfiguration = parseAiConfiguration(Bun.env)
 	const sleep = createSleep()
@@ -28,7 +27,7 @@ async function main(): Promise<void> {
 
 	const dependencies = {
 		spawnGit,
-		getAgents,
+		readAgents,
 		githubFetch,
 		fetch,
 		logger,
@@ -39,10 +38,10 @@ async function main(): Promise<void> {
 
 	switch (configuration.type) {
 		case "label-trigger": {
-			return runOnLabelTrigger(dependencies, configuration, aiConfiguration.model, aiConfiguration.maxTokens, profile)
+			return runOnLabelTrigger(dependencies, configuration, aiConfiguration.model, aiConfiguration.maxTokens, workspaceDirectory, profile)
 		}
 		case "pull-request": {
-			return runOnPullRequest(dependencies, configuration, aiConfiguration.model, aiConfiguration.maxTokens, profile)
+			return runOnPullRequest(dependencies, configuration, aiConfiguration.model, aiConfiguration.maxTokens, workspaceDirectory, profile)
 		}
 		case "local-diff": {
 			const result = await runOnLocalDiff(dependencies, configuration, aiConfiguration.model, aiConfiguration.maxTokens, workspaceDirectory, profile)

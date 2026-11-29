@@ -20,8 +20,6 @@ export interface PromptAgents {
 	readonly builtinAgents: readonly Agent[]
 }
 
-export type GetAgents = () => Promise<PromptAgents>
-
 export interface ReviewerRun {
 	readonly agents: readonly Agent[]
 	readonly coverage: ReviewerCoverage
@@ -53,15 +51,12 @@ export function createReadAgentsFromDisk(): AgentReader {
 	}
 }
 
-export function createGetAgents(readAgents: AgentReader, workspaceDirectory: string): GetAgents {
+export async function getAgents(readAgents: AgentReader, workspaceDirectory: string): Promise<PromptAgents> {
 	const userAgentsDirectory = `${workspaceDirectory}/.ci-agents`
-	const builtinAgentsDirectory = BUILTIN_AGENTS_DIRECTORY
-	return async function getAgents(): Promise<PromptAgents> {
-		// Each prompt directory is read once per call, so a selection and a coverage claim derived from that call cannot describe different directory states.
-		const userAgents = await readAgents(userAgentsDirectory)
-		const builtinAgents = await readAgents(builtinAgentsDirectory)
-		return { userAgents, builtinAgents }
-	}
+	// Each prompt directory is read once per call, so a selection and a coverage claim derived from that call cannot describe different directory states.
+	const userAgents = await readAgents(userAgentsDirectory)
+	const builtinAgents = await readAgents(BUILTIN_AGENTS_DIRECTORY)
+	return { userAgents, builtinAgents }
 }
 
 export function isAggregatorName(name: string): boolean {
