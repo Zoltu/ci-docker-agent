@@ -14,6 +14,7 @@ const ENVIRONMENT_VARIABLE_REFERENCE = /environment\.([A-Z][A-Z0-9_]*)/g
 const DOCUMENTED_VARIABLE_BULLET = /^- `([A-Z][A-Z0-9_]*)` - /gm
 const WORKFLOW_COMMENT_LINE = /^\s*#/
 const TYPESCRIPT_COMMENT_LINE = /^\s*\/\//
+const TYPESCRIPT_IMPORT_STATEMENT = /^\s*import\b/m
 const WORKFLOW_REF_DECLARATION = /(?:^|[{,])\s*(?:"|')?ref(?:"|')?\s*:/m
 // A grant is one lowercase `scope: level` entry at the block's own two-space indentation, which is the only form ci-agent.yml uses.
 const WORKFLOW_PERMISSION_ENTRY = /^ {2}[a-z-]+: [a-z-]+$/
@@ -530,5 +531,12 @@ describe("integration", () => {
 		expect(jobs.filter(job => job.lines.some(line => WORKFLOW_JOB_PERMISSIONS_KEY.test(line))).map(job => job.name)).toEqual([])
 		// A job whose declaration line also carries its mapping folds into the job above it, so the parsed jobs miss it; ci-agent.yml declares exactly one job, and this count is what catches a second.
 		expect(readWorkflowJobDeclarationCount()).toBe(1)
+	})
+
+	it("keeps source/labels.mts free of imports, so configuration reaches no file or environment through it", () => {
+		const labelsSource = dropTypeScriptCommentLines(readProjectFile("source", "labels.mts"))
+		// An import here would put the environment parser's module graph back on the filesystem, the network, or `Bun.env`.
+		expect(labelsSource).toContain("export function isTriggerLabel")
+		expect(labelsSource).not.toMatch(TYPESCRIPT_IMPORT_STATEMENT)
 	})
 })

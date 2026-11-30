@@ -3,7 +3,7 @@ import type { BaseCommitContext } from "../source/base-commit.mts"
 import type { LabelTriggerConfiguration, PullRequestConfiguration, LocalDiffConfiguration } from "../source/configuration.mts"
 import type { SpawnGit, GitDiffResult } from "../source/diff.mts"
 import type { GitHubConfiguration } from "../source/github-types.mts"
-import { REVIEW_START_LABEL } from "../source/labels.mts"
+import { REVIEW_START_LABEL, REVIEWER_LABEL_PREFIX } from "../source/labels.mts"
 import type { Logger } from "../source/logger.mts"
 import type { Fetch as SseFetch } from "../source/sse.mts"
 import type { Fetch as AgentFetch } from "../source/agent-loop.mts"
@@ -13,6 +13,11 @@ export const BASE_COMMIT_SHA = "0123456789abcdef0123456789abcdef01234567"
 
 // A base commit from a repository that uses SHA-256 object names.
 export const BASE_COMMIT_SHA_256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+// A well-formed selector label is spelled from the constants, so the input names and the expected messages cannot drift apart.
+export function selectorLabel(agentName: string): string {
+	return `${REVIEWER_LABEL_PREFIX}${agentName}`
+}
 
 export function makeAgent(overrides: Partial<Agent> = {}): Agent {
 	return { name: "TestAgent", prompt: "Test prompt.", ...overrides }

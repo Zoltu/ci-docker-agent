@@ -3,8 +3,9 @@ import type { ReviewerCoverage } from "./reviewer-coverage.mts"
 import { readdir } from "node:fs/promises"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
+import { isNearMissSelectorLabel, REVIEWER_LABEL_PREFIX } from "./labels.mts"
 import { BUILTIN_AGENTS_DIRECTORY, USER_AGENTS_DIRECTORY_NAME } from "./paths.mts"
-import { sanitizeForSingleLine } from "./typescript-helpers.mts"
+import { includes, sanitizeForSingleLine } from "./typescript-helpers.mts"
 
 export type AgentNames = readonly string[] | "run all agents"
 
@@ -59,7 +60,7 @@ export async function getAgents(dependencies: { readAgents: AgentReader }, works
 	return { userAgents, builtinAgents }
 }
 
-export function isAggregatorName(name: string): boolean {
+function isAggregatorName(name: string): boolean {
 	return name.toLowerCase() === AGGREGATOR_AGENT_NAME_KEY
 }
 
@@ -112,6 +113,34 @@ export function selectableAgentNames(promptAgents: PromptAgents): readonly strin
 	return names
 }
 
+function formatNearMissSelectorError(labelName: string): string {
+	return `Invalid selector label "${sanitizeForSingleLine(labelName)}": a selector label must be spelled "${REVIEWER_LABEL_PREFIX}<Name>", with a capital "R", a spaced hyphen, and <Name> matching an agent prompt file name exactly and case-sensitively. Remove the label or correct its spelling.`
+}
+
+// Matching label names against the available agents stays behind this function, because a caller that compared them itself would skip the aggregator, availability, and near-miss validation below.
+// A label selects an agent only when it starts with the exact `Reviewer - ` prefix.
+// A label that looks like a botched selector attempt fails the run with the spelling it has to have instead of being ignored.
+// The caller supplies the selectable names with the aggregator already excluded, so the failure message cannot offer a selector that always fails.
+export function selectAgentNamesFromLabels(labelNames: readonly string[], availableAgentNames: readonly string[]): AgentNames {
+	const selectedAgentNames: string[] = []
+
+	for (const labelName of labelNames) {
+		if (!labelName.startsWith(REVIEWER_LABEL_PREFIX)) {
+			if (isNearMissSelectorLabel(labelName)) throw new Error(formatNearMissSelectorError(labelName))
+			continue
+		}
+
+		const agentName = labelName.slice(REVIEWER_LABEL_PREFIX.length)
+		if (isAggregatorName(agentName)) throw new Error(formatAggregatorSelectionError(labelName, "Remove the label."))
+		if (!includes(availableAgentNames, agentName)) throw new Error(`Invalid selector label "${sanitizeForSingleLine(labelName)}": it names no available agent, and a label's agent name is matched case-sensitively. Available agents: ${availableAgentNames.map(name => sanitizeForSingleLine(name)).join(", ")}.`)
+
+		selectedAgentNames.push(agentName)
+	}
+
+	if (selectedAgentNames.length === 0) return "run all agents"
+	return selectedAgentNames
+}
+
 // The reviewers a run with no selector resolves: every user prompt in the order the directory listed them, or the built-in Default when the repository ships none, with the aggregator excluded because it always runs last.
 // The coverage claim compares a run against this same list, so a duplicate prompt name fails here rather than being counted as one reviewer and reported as a full review.
 function selectAllReviewerNames(userAgents: readonly Agent[]): readonly string[] {
@@ -136,7 +165,7 @@ function deriveReviewerCoverage(agents: readonly Agent[], referenceReviewerNames
 }
 
 // Both selector surfaces refuse a selection that names the aggregator, so the shared reason lives here and each caller supplies only how that selection is removed.
-export function formatAggregatorSelectionError(selection: string, removalInstruction: string): string {
+function formatAggregatorSelectionError(selection: string, removalInstruction: string): string {
 	return `"${sanitizeForSingleLine(selection)}" is a configuration error: the ${AGGREGATOR_AGENT_NAME} always runs last automatically and must not be selected. ${removalInstruction}`
 }
 
