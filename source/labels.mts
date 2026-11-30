@@ -1,4 +1,4 @@
-// `configuration.mts` loads this module while parsing the environment, so nothing may be imported here.
+// This module is the shared label vocabulary, so it stays import-free: every consumer can depend on it without inheriting a dependency.
 // The workflow's gate expression, the README's trigger-label prose, and the README's `Reviewer - <Name>` wording spell these values out, so a change here has to change them too.
 export const REVIEW_START_LABEL = "Review Start" as const
 

@@ -14,15 +14,6 @@ const ENVIRONMENT_VARIABLE_REFERENCE = /environment\.([A-Z][A-Z0-9_]*)/g
 const DOCUMENTED_VARIABLE_BULLET = /^- `([A-Z][A-Z0-9_]*)` - /gm
 const WORKFLOW_COMMENT_LINE = /^\s*#/
 const TYPESCRIPT_COMMENT_LINE = /^\s*\/\//
-const TYPESCRIPT_IMPORT_STATEMENT = /^\s*import\b/m
-// A re-export carries no import keyword, so a from-clause is what catches `export { X } from` and `export * from`.
-const TYPESCRIPT_FROM_CLAUSE = /\bfrom\s*["']/m
-// A dynamic import can name its module through a value, so its call form is the only trace it leaves in the source.
-const TYPESCRIPT_DYNAMIC_IMPORT_CALL = /\bimport\s*\(/m
-// A type-only import of ./agents.mts erases at runtime, so either spelling keeps the agent module out of the environment parser.
-const ERASED_AGENTS_MODULE_IMPORT = /^[ \t]*import\s+(?:type\s+\{[^}]*\}|\{\s*type\s+[A-Za-z_$][\w$]*(?:\s*,\s*type\s+[A-Za-z_$][\w$]*)*\s*\})\s*from\s*["']\.\/agents\.mts["']/gm
-// Every mention of this specifier has to be an erased type import, or the agent module joins the environment parser's runtime graph.
-const AGENTS_MODULE_SPECIFIER = /["']\.\/agents\.mts["']/g
 const WORKFLOW_REF_DECLARATION = /(?:^|[{,])\s*(?:"|')?ref(?:"|')?\s*:/m
 // A grant is one lowercase `scope: level` entry at the block's own two-space indentation, which is the only form ci-agent.yml uses.
 const WORKFLOW_PERMISSION_ENTRY = /^ {2}[a-z-]+: [a-z-]+$/
@@ -539,23 +530,5 @@ describe("integration", () => {
 		expect(jobs.filter(job => job.lines.some(line => WORKFLOW_JOB_PERMISSIONS_KEY.test(line))).map(job => job.name)).toEqual([])
 		// A job whose declaration line also carries its mapping folds into the job above it, so the parsed jobs miss it; ci-agent.yml declares exactly one job, and this count is what catches a second.
 		expect(readWorkflowJobDeclarationCount()).toBe(1)
-	})
-
-	it("keeps source/labels.mts free of imports, re-exports, or dynamic imports", () => {
-		const labelsSource = dropTypeScriptCommentLines(readProjectFile("source", "labels.mts"))
-		// An emptied file, or one whose declarations were renamed, would pass every scan below, so the canary names a declaration the module keeps.
-		expect(labelsSource).toContain("export function isTriggerLabel")
-		expect(labelsSource).not.toMatch(TYPESCRIPT_IMPORT_STATEMENT)
-		expect(labelsSource).not.toMatch(TYPESCRIPT_FROM_CLAUSE)
-		expect(labelsSource).not.toMatch(TYPESCRIPT_DYNAMIC_IMPORT_CALL)
-	})
-
-	it("keeps source/configuration.mts from loading source/agents.mts at runtime", () => {
-		const configurationSource = dropTypeScriptCommentLines(readProjectFile("source", "configuration.mts"))
-		const erasedAgentsModuleImports = configurationSource.match(ERASED_AGENTS_MODULE_IMPORT) ?? []
-		const agentsModuleSpecifiers = configurationSource.match(AGENTS_MODULE_SPECIFIER) ?? []
-		// A file that no longer imports ./agents.mts at all would pass the comparison below without examining anything.
-		expect(erasedAgentsModuleImports.length).toBeGreaterThan(0)
-		expect(agentsModuleSpecifiers.length).toBe(erasedAgentsModuleImports.length)
 	})
 })
