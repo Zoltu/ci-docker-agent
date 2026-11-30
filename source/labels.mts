@@ -1,3 +1,4 @@
+// `configuration.mts` loads this module while parsing the environment, so nothing may be imported here.
 // The workflow's gate expression, the README's trigger-label prose, and the README's `Reviewer - <Name>` wording spell these values out, so a change here has to change them too.
 export const REVIEW_START_LABEL = "Review Start" as const
 
@@ -14,7 +15,8 @@ export function isTriggerLabel(value: string): boolean {
 	return value.toLowerCase() === TRIGGER_LABEL_KEY
 }
 
-// The check stays deliberately loose: an unrelated label such as `reviewer-needed` fails the run with a message that shows the spelling it has to have, which costs less than a selector whose typo silently selected nothing.
+// Both patterns are deliberately loose, so an unrelated label such as `reviewer-needed` counts as a near miss.
+// The agent selector, not this predicate, turns a near miss into a run failure.
 export function isNearMissSelectorLabel(labelName: string): boolean {
 	if (REVIEWER_WORD_PREFIX.test(labelName)) return true
 	return REVIEW_WORD_WITH_HYPHEN.test(labelName)

@@ -117,8 +117,7 @@ function formatNearMissSelectorError(labelName: string): string {
 	return `Invalid selector label "${sanitizeForSingleLine(labelName)}": a selector label must be spelled "${REVIEWER_LABEL_PREFIX}<Name>", with a capital "R", a spaced hyphen, and <Name> matching an agent prompt file name exactly and case-sensitively. Remove the label or correct its spelling.`
 }
 
-// Matching label names against the available agents stays behind this function, because a caller that compared them itself would skip the aggregator, availability, and near-miss validation below.
-// A label selects an agent only when it starts with the exact `Reviewer - ` prefix.
+// Matching label names against the available agents stays behind this function, because a caller that compared them itself would skip the aggregator, availability, and near-miss checks in the loop.
 // A label that looks like a botched selector attempt fails the run with the spelling it has to have instead of being ignored.
 // The caller supplies the selectable names with the aggregator already excluded, so the failure message cannot offer a selector that always fails.
 export function selectAgentNamesFromLabels(labelNames: readonly string[], availableAgentNames: readonly string[]): AgentNames {

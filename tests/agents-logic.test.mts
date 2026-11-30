@@ -317,7 +317,6 @@ describe("selectAgentNamesFromLabels", () => {
 		})
 
 		it("fails instead of selecting every agent", () => {
-			// The failure mode this guards against is a run that reviews with every agent because the near-miss label selected nothing.
 			expect(() => selectAgentNamesFromLabels([REVIEW_START_LABEL, "reviewer - Security"], availableAgentNames)).toThrow()
 		})
 
