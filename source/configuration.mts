@@ -1,4 +1,4 @@
-import type { AgentNames } from "./agents.mts"
+import type { AgentNames } from "./agent-names.mts"
 import type { GitHubConfiguration } from "./github-types.mts"
 import { REVIEW_START_LABEL, isTriggerLabel } from "./labels.mts"
 import type { TryResult } from "./typescript-helpers.mts"

@@ -1,3 +1,4 @@
+import type { AgentNames } from "./agent-names.mts"
 import type { BaseCommitContext } from "./base-commit.mts"
 import type { ReviewerCoverage } from "./reviewer-coverage.mts"
 import { readdir } from "node:fs/promises"
@@ -6,8 +7,6 @@ import { join } from "node:path"
 import { isNearMissSelectorLabel, REVIEWER_LABEL_PREFIX } from "./labels.mts"
 import { BUILTIN_AGENTS_DIRECTORY, USER_AGENTS_DIRECTORY_NAME } from "./paths.mts"
 import { includes, sanitizeForSingleLine } from "./typescript-helpers.mts"
-
-export type AgentNames = readonly string[] | "run all agents"
 
 export interface Agent {
 	name: string
