@@ -5,16 +5,14 @@ import { createDebugWriter } from "./debug.mts"
 import { createSpawnGit } from "./diff.mts"
 import { createGithubFetch } from "./github.mts"
 import { createLogger } from "./logger.mts"
-import { runOnCommentTrigger, runOnLocalDiff, runOnPullRequest } from "./orchestrator.mts"
-import { BUILTIN_AGENTS_DIRECTORY, DEBUG_DIRECTORY, getWorkspaceDirectory } from "./paths.mts"
+import { runOnLabelTrigger, runOnLocalDiff, runOnPullRequest } from "./orchestrator.mts"
+import { DEBUG_DIRECTORY, getWorkspaceDirectory } from "./paths.mts"
 import { selectProviderProfile } from "./provider-profiles.mts"
 import { assertNever } from "./typescript-helpers.mts"
 
 async function main(): Promise<void> {
 	const configuration = getConfiguration(Bun.env)
 	const workspaceDirectory = getWorkspaceDirectory(Bun.env)
-	const userAgentsDirectory = `${workspaceDirectory}/.ci-agents`
-	const builtinAgentsDirectory = BUILTIN_AGENTS_DIRECTORY
 
 	const logger = createLogger()
 	const debugWriter = await createDebugWriter(DEBUG_DIRECTORY)
@@ -39,14 +37,14 @@ async function main(): Promise<void> {
 	}
 
 	switch (configuration.type) {
-		case "comment-trigger": {
-			return runOnCommentTrigger(dependencies, configuration, userAgentsDirectory, builtinAgentsDirectory, aiConfiguration.model, aiConfiguration.maxTokens, profile)
+		case "label-trigger": {
+			return runOnLabelTrigger(dependencies, configuration, aiConfiguration.model, aiConfiguration.maxTokens, workspaceDirectory, profile)
 		}
 		case "pull-request": {
-			return runOnPullRequest(dependencies, configuration, userAgentsDirectory, builtinAgentsDirectory, aiConfiguration.model, aiConfiguration.maxTokens, profile)
+			return runOnPullRequest(dependencies, configuration, aiConfiguration.model, aiConfiguration.maxTokens, workspaceDirectory, profile)
 		}
 		case "local-diff": {
-			const result = await runOnLocalDiff(dependencies, configuration, userAgentsDirectory, builtinAgentsDirectory, aiConfiguration.model, aiConfiguration.maxTokens, workspaceDirectory, profile)
+			const result = await runOnLocalDiff(dependencies, configuration, aiConfiguration.model, aiConfiguration.maxTokens, workspaceDirectory, profile)
 			logger.log(result)
 			return
 		}
